@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+    branches: ["main", "develop"]
+  push:
+    branches: ["main", "develop"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uees: actions/checkout@v4
+
+      - name: set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: update npm
+        run: npm install -g npm@11.6.0
+
+      - name: check versions
+        run: |
+          node --version
+          npm --version
+
+      - name: 의존성 설치
+        run: npm install
+
+      - name: lint
+        run: npm run lint
+
+      - name: build
+        run: npm run build
+
+      - name: discord notify
+        if: always()
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEB_WEBHOOK }}
+          title: ${{ job.status == 'success' && '✅ 성공 ✅' || '❌ 실패 ❌' }}
+          description: ${{ job.status == 'success' && '빌드 성공' || '빌드 실패' }}
