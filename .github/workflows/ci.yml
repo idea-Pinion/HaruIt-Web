@@ -20,32 +20,30 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uees: actions/checkout@v4
+        uses: actions/checkout@v4
 
-      - name: set up Node
+      - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: "npm"
 
-      - name: update npm
-        run: npm install -g npm@11.6.0
-
-      - name: check versions
+      - name: Check versions
         run: |
           node --version
           npm --version
 
-      - name: 의존성 설치
-        run: npm install
+      - name: Install dependencies
+        run: npm ci
 
-      - name: lint
+      - name: Lint
         run: npm run lint
 
-      - name: build
+      - name: Build
         run: npm run build
 
-      - name: discord notify
-        if: always()
+      - name: Discord notify
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
         uses: sarisia/actions-status-discord@v1
         with:
           webhook: ${{ secrets.DISCORD_WEB_WEBHOOK }}
