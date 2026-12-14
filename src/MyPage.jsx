@@ -1,0 +1,1086 @@
+import React, { useState } from "react";
+import Header from "./Header";
+
+export default function MyPage({ onNavigate }) {
+  // 프로필 상태
+  const [userName, setUserName] = useState("1100 홍길동");
+  const [schoolName, setSchoolName] =
+    useState("광주 소프트웨어 마이스터고등학교");
+  const [userEmail] = useState("honggildong@gsm.hs.kr");
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [draftName, setDraftName] = useState(userName);
+  const [draftSchool, setDraftSchool] = useState(schoolName);
+
+  // 활동 통계 상태 (기록 초기화 시 0으로 리셋)
+  const [stats, setStats] = useState({
+    studyHours: 28,
+    sleepHours: 6,
+    caffeineCount: 8,
+  });
+
+  // 테마 상태
+  const [themeMode, setThemeMode] = useState("light"); // 'light' | 'dark'
+
+  // 확인 모달 상태: 'withdraw' | 'logout' | 'reset' | null
+  const [confirmModal, setConfirmModal] = useState(null);
+
+  // 비밀번호 모달 상태: 'screenLock' | 'changePassword' | null
+  const [passwordModal, setPasswordModal] = useState(null);
+  const [oldPw, setOldPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [pwError, setPwError] = useState("");
+  const [toastMsg, setToastMsg] = useState("");
+
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(""), 2500);
+  };
+
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    if (draftName.trim()) setUserName(draftName.trim());
+    if (draftSchool.trim()) setSchoolName(draftSchool.trim());
+    setIsEditingProfile(false);
+    showToast("프로필 정보가 저장되었습니다.");
+  };
+
+  const openPwModal = (type) => {
+    setOldPw("");
+    setNewPw("");
+    setConfirmPw("");
+    setPwError("");
+    setPasswordModal(type);
+  };
+
+  const handlePasswordSubmit = (e) => {
+    e.preventDefault();
+    if (!oldPw || !newPw || !confirmPw) {
+      setPwError("모든 비밀번호 입력칸을 채워주세요.");
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwError("새 비밀번호와 확인 비밀번호가 일치하지 않습니다.");
+      return;
+    }
+    const title =
+      passwordModal === "screenLock"
+        ? "화면 잠금 비밀번호가 설정되었습니다."
+        : "비밀번호가 성공적으로 변경되었습니다.";
+    setPasswordModal(null);
+    showToast(title);
+  };
+
+  const handleConfirmAction = () => {
+    if (confirmModal === "logout" || confirmModal === "withdraw") {
+      setConfirmModal(null);
+      if (onNavigate) onNavigate("login");
+      return;
+    }
+    if (confirmModal === "reset") {
+      setStats({ studyHours: 0, sleepHours: 0, caffeineCount: 0 });
+      setConfirmModal(null);
+      showToast("모든 기록 데이터가 초기화되었습니다.");
+    }
+  };
+
+  const isDark = themeMode === "dark";
+
+  const CONFIRM_INFO = {
+    withdraw: {
+      title: "회원 탈퇴 하시겠습니까?",
+      desc: "14일 이내에 같은 이메일을 사용한 계정을 만들거나 사용하실 수 없습니다.",
+      confirmLabel: "탈퇴하기",
+    },
+    logout: {
+      title: "로그아웃 하시겠습니까?",
+      desc: "언제든 다시 이 계정으로 로그인 할 수 있습니다.",
+      confirmLabel: "로그아웃",
+    },
+    reset: {
+      title: "기록 초기화를 하시겠습니까?",
+      desc: "한 번 초기화한 데이터는 복구가 불가능합니다.",
+      confirmLabel: "초기화 실행",
+    },
+  };
+
+  return (
+    <div className={`app-root ${isDark ? "dark-theme" : ""}`}>
+      <style>{`
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+          font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        html, body, #root {
+          width: 100%;
+          min-height: 100vh;
+          background-color: #f8faf9;
+          color: #0f172a;
+          -webkit-font-smoothing: antialiased;
+        }
+
+        .app-root {
+          width: 100%;
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          background-color: #f8faf9;
+          color: #0f172a;
+          transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .app-root.dark-theme {
+          background-color: #0b1120;
+          color: #f1f5f9;
+        }
+
+        .page-container {
+          width: 100%;
+          max-width: 1120px;
+          margin: 0 auto;
+          padding: 32px 32px 72px;
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+        }
+
+        /* 1. 상단 프로필 카드 (모던 SaaS 스타일) */
+        .web-card {
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 18px;
+          box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 20px rgba(15, 23, 42, 0.025);
+          transition: background-color 0.2s, border-color 0.2s;
+        }
+        .dark-theme .web-card {
+          background: #131c31;
+          border-color: #1e293b;
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+        }
+
+        .profile-card {
+          padding: 28px 32px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 24px;
+          position: relative;
+          overflow: hidden;
+        }
+
+        .profile-card::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 4px;
+          background: linear-gradient(90deg, #4ecb96 0%, #a7f3d0 100%);
+        }
+
+        .profile-left {
+          display: flex;
+          align-items: center;
+          gap: 22px;
+          flex: 1;
+        }
+
+        .avatar-circle {
+          width: 76px;
+          height: 76px;
+          border-radius: 20px;
+          background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+          border: 1.5px solid #6ee7b7;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          color: #059669;
+        }
+        .dark-theme .avatar-circle {
+          background: rgba(78, 203, 150, 0.14);
+          border-color: rgba(78, 203, 150, 0.4);
+          color: #4ecb96;
+        }
+
+        .profile-meta {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          text-align: left;
+          gap: 6px;
+        }
+
+        .profile-name-line {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .profile-name {
+          font-size: 22px;
+          font-weight: 800;
+          letter-spacing: -0.4px;
+        }
+
+        .school-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 10px;
+          border-radius: 99px;
+          background: #f0fdf7;
+          border: 1px solid #bbf7d0;
+          color: #047857;
+          font-size: 12.5px;
+          font-weight: 700;
+        }
+        .dark-theme .school-badge {
+          background: rgba(78, 203, 150, 0.12);
+          border-color: rgba(78, 203, 150, 0.3);
+          color: #6ee7b7;
+        }
+
+        .profile-email {
+          font-size: 13.5px;
+          color: #64748b;
+          font-weight: 500;
+        }
+        .dark-theme .profile-email {
+          color: #94a3b8;
+        }
+
+        .outline-btn {
+          height: 38px;
+          padding: 0 16px;
+          border-radius: 10px;
+          border: 1px solid #cbd5e1;
+          background: #ffffff;
+          color: #334155;
+          font-size: 13.5px;
+          font-weight: 700;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          cursor: pointer;
+          transition: all 0.15s;
+          flex-shrink: 0;
+        }
+        .outline-btn:hover {
+          background: #f8fafc;
+          border-color: #94a3b8;
+          color: #0f172a;
+        }
+        .dark-theme .outline-btn {
+          background: #1e293b;
+          border-color: #334155;
+          color: #e2e8f0;
+        }
+        .dark-theme .outline-btn:hover {
+          background: #273549;
+        }
+
+        /* 2. 3단 KPI 통계 그리드 */
+        .kpi-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 18px;
+        }
+
+        .kpi-card {
+          padding: 22px 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          text-align: left;
+        }
+
+        .kpi-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        .kpi-label {
+          font-size: 13.5px;
+          font-weight: 700;
+          color: #64748b;
+        }
+        .dark-theme .kpi-label {
+          color: #94a3b8;
+        }
+
+        .kpi-icon-box {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+          background: #f0fdf7;
+          color: #10b981;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .dark-theme .kpi-icon-box {
+          background: rgba(78, 203, 150, 0.14);
+          color: #4ecb96;
+        }
+
+        .kpi-number-row {
+          display: flex;
+          align-items: baseline;
+          gap: 6px;
+        }
+
+        .kpi-number {
+          font-size: 32px;
+          font-weight: 800;
+          letter-spacing: -0.8px;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-unit {
+          font-size: 15px;
+          font-weight: 700;
+          color: #64748b;
+        }
+
+        .kpi-progress-track {
+          width: 100%;
+          height: 6px;
+          border-radius: 99px;
+          background: #f1f5f9;
+          overflow: hidden;
+        }
+        .dark-theme .kpi-progress-track {
+          background: #1e293b;
+        }
+
+        .kpi-progress-fill {
+          height: 100%;
+          border-radius: 99px;
+          background: #4ecb96;
+          transition: width 0.3s ease;
+        }
+
+        .kpi-footnote {
+          font-size: 12px;
+          color: #94a3b8;
+          font-weight: 500;
+        }
+
+        /* 3. 웹 표준 환경설정 2컬럼 그리드 */
+        .settings-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 18px;
+          align-items: start;
+        }
+
+        .settings-panel {
+          padding: 24px 26px;
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          text-align: left;
+        }
+
+        .panel-header {
+          padding-bottom: 12px;
+          border-bottom: 1px solid #f1f5f9;
+        }
+        .dark-theme .panel-header {
+          border-bottom-color: #1e293b;
+        }
+
+        .panel-title {
+          font-size: 16px;
+          font-weight: 800;
+        }
+
+        .panel-desc {
+          font-size: 12.5px;
+          color: #64748b;
+          margin-top: 3px;
+        }
+        .dark-theme .panel-desc {
+          color: #94a3b8;
+        }
+
+        /* 설정 행 아이템 */
+        .setting-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          padding: 10px 0;
+        }
+
+        .setting-row + .setting-row {
+          border-top: 1px solid #f8fafc;
+        }
+        .dark-theme .setting-row + .setting-row {
+          border-top-color: #1e293b;
+        }
+
+        .setting-info-title {
+          font-size: 14.5px;
+          font-weight: 700;
+        }
+
+        .setting-info-sub {
+          font-size: 12.5px;
+          color: #64748b;
+          margin-top: 2px;
+        }
+        .dark-theme .setting-info-sub {
+          color: #94a3b8;
+        }
+
+        /* 세그먼트 테마 토글 (라이트/다크) */
+        .segmented-control {
+          display: inline-flex;
+          background: #f1f5f9;
+          padding: 4px;
+          border-radius: 10px;
+          border: 1px solid #e2e8f0;
+        }
+        .dark-theme .segmented-control {
+          background: #0b1120;
+          border-color: #334155;
+        }
+
+        .segment-btn {
+          padding: 6px 14px;
+          border: none;
+          border-radius: 7px;
+          background: transparent;
+          font-size: 13px;
+          font-weight: 700;
+          color: #64748b;
+          cursor: pointer;
+          transition: all 0.15s;
+        }
+
+        .segment-btn.active {
+          background: #ffffff;
+          color: #0f172a;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+        .dark-theme .segment-btn.active {
+          background: #4ecb96;
+          color: #064e3b;
+        }
+
+        .danger-ghost-btn {
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 9px;
+          border: 1px solid #fecdd3;
+          background: #fff1f2;
+          color: #e11d48;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.15s;
+          flex-shrink: 0;
+        }
+        .danger-ghost-btn:hover {
+          background: #e11d48;
+          color: #ffffff;
+          border-color: #e11d48;
+        }
+        .dark-theme .danger-ghost-btn {
+          background: rgba(225, 29, 72, 0.14);
+          border-color: rgba(225, 29, 72, 0.35);
+          color: #fda4af;
+        }
+        .dark-theme .danger-ghost-btn:hover {
+          background: #e11d48;
+          color: #ffffff;
+        }
+
+        /* 인라인 프로필 수정 폼 */
+        .inline-edit-form {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          align-items: center;
+          width: 100%;
+        }
+
+        .web-input {
+          height: 38px;
+          padding: 0 12px;
+          border-radius: 9px;
+          border: 1px solid #cbd5e1;
+          font-size: 14px;
+          background: #ffffff;
+          color: #0f172a;
+        }
+        .web-input:focus {
+          outline: none;
+          border-color: #4ecb96;
+          box-shadow: 0 0 0 3px rgba(78, 203, 150, 0.16);
+        }
+
+        .mint-primary-btn {
+          height: 38px;
+          padding: 0 16px;
+          border-radius: 9px;
+          border: none;
+          background: #4ecb96;
+          color: #ffffff;
+          font-size: 13.5px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.15s;
+        }
+        .mint-primary-btn:hover {
+          background: #3ab984;
+        }
+
+        /* 모달 공통 */
+        .modal-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(15, 23, 42, 0.45);
+          backdrop-filter: blur(3px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 100;
+          padding: 16px;
+        }
+
+        .modal-card {
+          width: 100%;
+          max-width: 400px;
+          background: #ffffff;
+          color: #0f172a;
+          border-radius: 18px;
+          padding: 26px;
+          box-shadow: 0 20px 44px rgba(0, 0, 0, 0.18);
+          text-align: left;
+        }
+
+        .modal-title {
+          font-size: 18px;
+          font-weight: 800;
+        }
+
+        .modal-desc {
+          font-size: 13.5px;
+          color: #475569;
+          line-height: 1.5;
+          margin-top: 8px;
+        }
+
+        .modal-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 8px;
+          margin-top: 22px;
+        }
+
+        .pw-field-group {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          margin-top: 18px;
+        }
+
+        .pw-label {
+          display: block;
+          font-size: 13px;
+          font-weight: 700;
+          color: #334155;
+          margin-bottom: 6px;
+        }
+
+        .pw-input {
+          width: 100%;
+          height: 42px;
+          padding: 0 12px;
+          border-radius: 10px;
+          border: 1px solid #cbd5e1;
+          font-size: 14px;
+        }
+        .pw-input:focus {
+          outline: none;
+          border-color: #4ecb96;
+          box-shadow: 0 0 0 3px rgba(78, 203, 150, 0.16);
+        }
+
+        .toast-banner {
+          position: fixed;
+          top: 82px;
+          left: 50%;
+          transform: translateX(-50%);
+          background: #0f172a;
+          color: #ffffff;
+          padding: 10px 20px;
+          border-radius: 99px;
+          font-size: 13.5px;
+          font-weight: 600;
+          z-index: 120;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+        }
+
+        @media (max-width: 900px) {
+          .kpi-grid,
+          .settings-grid {
+            grid-template-columns: 1fr;
+          }
+          .profile-card {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+          .page-container {
+            padding: 24px 16px 56px;
+          }
+        }
+      `}</style>
+
+      {toastMsg && <div className="toast-banner">{toastMsg}</div>}
+
+      <Header activeNav="my" onNavigate={onNavigate} />
+
+      <div className="page-container">
+        {/* 1. 상단 프로필 카드 */}
+        <section className="web-card profile-card">
+          <div className="profile-left">
+            <div className="avatar-circle">
+              <svg
+                width="36"
+                height="36"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M5 20a7 7 0 0 1 14 0" />
+              </svg>
+            </div>
+
+            {isEditingProfile ? (
+              <form onSubmit={handleSaveProfile} className="inline-edit-form">
+                <input
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  className="web-input"
+                  placeholder="학번 및 이름"
+                  style={{ width: 180, fontWeight: 700 }}
+                />
+                <input
+                  type="text"
+                  value={draftSchool}
+                  onChange={(e) => setDraftSchool(e.target.value)}
+                  className="web-input"
+                  placeholder="소속 학교"
+                  style={{ width: 250 }}
+                />
+                <button type="submit" className="mint-primary-btn">
+                  저장하기
+                </button>
+                <button
+                  type="button"
+                  className="outline-btn"
+                  onClick={() => setIsEditingProfile(false)}
+                >
+                  취소
+                </button>
+              </form>
+            ) : (
+              <div className="profile-meta">
+                <div className="profile-name-line">
+                  <span className="profile-name">{userName}</span>
+                  <span className="school-badge">{schoolName}</span>
+                </div>
+                <span className="profile-email">{userEmail}</span>
+              </div>
+            )}
+          </div>
+
+          {!isEditingProfile && (
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={() => {
+                setDraftName(userName);
+                setDraftSchool(schoolName);
+                setIsEditingProfile(true);
+              }}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span>프로필 수정</span>
+            </button>
+          )}
+        </section>
+
+        {/* 2. 3단 KPI 통계 그리드 */}
+        <section className="kpi-grid">
+          <div className="web-card kpi-card">
+            <div className="kpi-top">
+              <span className="kpi-label">누적 공부시간</span>
+              <span className="kpi-icon-box">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+              </span>
+            </div>
+            <div className="kpi-number-row">
+              <span className="kpi-number">{stats.studyHours}</span>
+              <span className="kpi-unit">시간 (h)</span>
+            </div>
+            <div className="kpi-progress-track">
+              <div
+                className="kpi-progress-fill"
+                style={{
+                  width: `${Math.min(100, (stats.studyHours / 40) * 100)}%`,
+                }}
+              />
+            </div>
+            <span className="kpi-footnote">월간 권장 목표 40시간 기준</span>
+          </div>
+
+          <div className="web-card kpi-card">
+            <div className="kpi-top">
+              <span className="kpi-label">평균 수면 시간</span>
+              <span className="kpi-icon-box">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+              </span>
+            </div>
+            <div className="kpi-number-row">
+              <span className="kpi-number">{stats.sleepHours}</span>
+              <span className="kpi-unit">시간 (h)</span>
+            </div>
+            <div className="kpi-progress-track">
+              <div
+                className="kpi-progress-fill"
+                style={{
+                  width: `${Math.min(100, (stats.sleepHours / 8) * 100)}%`,
+                }}
+              />
+            </div>
+            <span className="kpi-footnote">적정 수면 권장 7~8시간 기준</span>
+          </div>
+
+          <div className="web-card kpi-card">
+            <div className="kpi-top">
+              <span className="kpi-label">카페인 마신 횟수</span>
+              <span className="kpi-icon-box">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+                  <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+                </svg>
+              </span>
+            </div>
+            <div className="kpi-number-row">
+              <span className="kpi-number">{stats.caffeineCount}</span>
+              <span className="kpi-unit">잔 (cn.)</span>
+            </div>
+            <div className="kpi-progress-track">
+              <div
+                className="kpi-progress-fill"
+                style={{
+                  width: `${Math.min(100, (stats.caffeineCount / 15) * 100)}%`,
+                }}
+              />
+            </div>
+            <span className="kpi-footnote">최근 30일 누적 섭취 기록</span>
+          </div>
+        </section>
+
+        {/* 3. 웹 표준 환경설정 & 보안/계정 관리 패널 */}
+        <section className="settings-grid">
+          {/* 좌측 패널: 화면 테마 및 보안 설정 */}
+          <div className="web-card settings-panel">
+            <div className="panel-header">
+              <h2 className="panel-title">화면 및 보안 설정</h2>
+              <p className="panel-desc">
+                테마 모드와 잠금·계정 비밀번호를 관리합니다.
+              </p>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">화면 테마</div>
+                <div className="setting-info-sub">
+                  라이트 모드와 다크 모드를 전환합니다.
+                </div>
+              </div>
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={`segment-btn ${themeMode === "light" ? "active" : ""}`}
+                  onClick={() => setThemeMode("light")}
+                >
+                  라이트 모드
+                </button>
+                <button
+                  type="button"
+                  className={`segment-btn ${themeMode === "dark" ? "active" : ""}`}
+                  onClick={() => setThemeMode("dark")}
+                >
+                  다크모드
+                </button>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">
+                  화면 잠금 비밀번호 설정
+                </div>
+                <div className="setting-info-sub">
+                  자리 비움 시 기록 화면을 보호합니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => openPwModal("screenLock")}
+              >
+                설정하기
+              </button>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">비밀번호 변경</div>
+                <div className="setting-info-sub">
+                  계정 로그인 비밀번호를 재설정합니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => openPwModal("changePassword")}
+              >
+                비밀번호 재설정
+              </button>
+            </div>
+          </div>
+
+          {/* 우측 패널: 계정 세션 및 데이터 관리 */}
+          <div className="web-card settings-panel">
+            <div className="panel-header">
+              <h2 className="panel-title">계정 및 데이터 관리</h2>
+              <p className="panel-desc">
+                로그아웃, 누적 기록 초기화 및 회원탈퇴를 진행합니다.
+              </p>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">로그아웃</div>
+                <div className="setting-info-sub">
+                  현재 기기에서 로그아웃하고 로그인 화면으로 이동합니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => setConfirmModal("logout")}
+              >
+                로그아웃
+              </button>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">기록 초기화</div>
+                <div className="setting-info-sub">
+                  모든 수면·학습·카페인 기록 데이터를 영구 삭제합니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="danger-ghost-btn"
+                onClick={() => setConfirmModal("reset")}
+              >
+                기록 초기화
+              </button>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">회원탈퇴</div>
+                <div className="setting-info-sub">
+                  탈퇴 후 14일간 동일 이메일 재가입이 제한됩니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="danger-ghost-btn"
+                onClick={() => setConfirmModal("withdraw")}
+              >
+                회원탈퇴
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* 확인 알림 모달 (회원 탈퇴 / 로그아웃 / 기록 초기화) */}
+      {confirmModal && (
+        <div className="modal-backdrop" onClick={() => setConfirmModal(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">{CONFIRM_INFO[confirmModal].title}</h3>
+            <p className="modal-desc">{CONFIRM_INFO[confirmModal].desc}</p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => setConfirmModal(null)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="danger-ghost-btn"
+                style={{
+                  background: "#e11d48",
+                  color: "#ffffff",
+                  borderColor: "#e11d48",
+                }}
+                onClick={handleConfirmAction}
+              >
+                {CONFIRM_INFO[confirmModal].confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 화면 비밀 번호 설정 / 비밀번호 재설정 모달 */}
+      {passwordModal && (
+        <div className="modal-backdrop" onClick={() => setPasswordModal(null)}>
+          <form
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handlePasswordSubmit}
+          >
+            <h3 className="modal-title">
+              {passwordModal === "screenLock"
+                ? "화면 비밀 번호 설정"
+                : "비밀번호 재설정"}
+            </h3>
+            <p className="modal-desc">
+              안전한 계정 보호를 위해 기존 비밀번호와 새 비밀번호를 입력해
+              주세요.
+            </p>
+
+            <div className="pw-field-group">
+              <div>
+                <label className="pw-label">기존 비밀 번호</label>
+                <input
+                  type="password"
+                  className="pw-input"
+                  placeholder="현재 비밀번호 입력"
+                  value={oldPw}
+                  onChange={(e) => setOldPw(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="pw-label">새 비밀 번호</label>
+                <input
+                  type="password"
+                  className="pw-input"
+                  placeholder="새 비밀번호 입력"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="pw-label">새 비밀 번호 확인</label>
+                <input
+                  type="password"
+                  className="pw-input"
+                  placeholder="새 비밀번호 다시 입력"
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                />
+              </div>
+
+              {pwError && (
+                <p
+                  style={{ fontSize: 12.5, color: "#e11d48", fontWeight: 600 }}
+                >
+                  {pwError}
+                </p>
+              )}
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => setPasswordModal(null)}
+              >
+                취소
+              </button>
+              <button type="submit" className="mint-primary-btn">
+                완료
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

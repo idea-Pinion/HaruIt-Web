@@ -1,0 +1,401 @@
+import React, { useState, useRef, useEffect } from "react";
+
+const DROPDOWN_MENUS = {
+  record: {
+    title: "기록",
+    items: [
+      { label: "수면 기록", sub: "Sleep Log", target: "sleep" },
+      { label: "학습 기록", sub: "Learning Record", target: "study" },
+      {
+        label: "생활 습관 기록",
+        sub: "Lifestyle Habit Tracking",
+        target: "life",
+      },
+    ],
+  },
+  report: {
+    title: "리포트",
+    items: [
+      { label: "주간 리포트", sub: "Weekly Reports", target: "weekly" },
+      { label: "월간 리포트", sub: "Monthly Reports", target: "main" },
+      { label: "과거 기록 조회 리포트", sub: "Past Records", target: "last" },
+    ],
+  },
+};
+
+export default function Header({ activeNav = "record", onNavigate }) {
+  const [openMenu, setOpenMenu] = useState(null); // 'record' | 'report' | null
+  const navRef = useRef(null);
+
+  // 바깥 영역 클릭 시 드롭다운 닫기
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (navRef.current && !navRef.current.contains(e.target)) {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleSelectItem = (target) => {
+    setOpenMenu(null);
+    if (onNavigate) onNavigate(target);
+  };
+
+  return (
+    <header className="gnb-bar">
+      <style>{`
+        .gnb-bar {
+          width: 100%;
+          height: 68px;
+          background: #ffffff;
+          border-bottom: 1px solid #e5ece8;
+          position: sticky;
+          top: 0;
+          z-index: 50;
+          display: flex;
+          justify-content: center;
+          padding: 0 32px;
+        }
+
+        .gnb-inner {
+          width: 100%;
+          max-width: 1320px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        .gnb-logo-group {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          cursor: pointer;
+        }
+
+        .gnb-logo-text {
+          font-size: 22px;
+          font-weight: 800;
+          color: #4ecb96;
+          letter-spacing: -0.5px;
+        }
+
+        .gnb-nav-links {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 100%;
+        }
+
+        .gnb-menu-wrapper {
+          position: relative;
+          height: 100%;
+          display: flex;
+          align-items: center;
+        }
+
+        .gnb-nav-btn {
+          height: 100%;
+          padding: 0 22px;
+          border: none;
+          background: transparent;
+          font-size: 15px;
+          font-weight: 600;
+          color: #64748b;
+          cursor: pointer;
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          transition: color 0.15s;
+        }
+
+        .gnb-nav-btn:hover {
+          color: #0f172a;
+        }
+
+        .gnb-nav-btn.active {
+          color: #2eb880;
+          font-weight: 700;
+        }
+
+        .gnb-nav-btn.active::after {
+          content: '';
+          position: absolute;
+          bottom: 0;
+          left: 16px;
+          right: 16px;
+          height: 2.5px;
+          background: #4ecb96;
+          border-radius: 2px 2px 0 0;
+        }
+
+        /* 첨부 이미지와 동일한 화이트 카드형 드롭다운 */
+        .gnb-dropdown-card {
+          position: absolute;
+          top: calc(100% + 8px);
+          left: 50%;
+          transform: translateX(-50%);
+          width: 248px;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 16px;
+          padding: 20px 22px 18px;
+          box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+          z-index: 100;
+          text-align: left;
+          animation: dropdownFadeIn 0.14s ease-out;
+        }
+
+        @keyframes dropdownFadeIn {
+          from {
+            opacity: 0;
+            transform: translate(-50%, -6px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+
+        .dropdown-header-title {
+          font-size: 15px;
+          font-weight: 800;
+          color: #0f172a;
+          padding-bottom: 13px;
+          margin-bottom: 10px;
+          border-bottom: 1px solid #e5e7eb;
+        }
+
+        .dropdown-item-list {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding-bottom: 10px;
+          border-bottom: 1px solid #e5e7eb;
+        }
+
+        .dropdown-item-btn {
+          width: 100%;
+          border: none;
+          background: transparent;
+          padding: 9px 10px;
+          margin: 0 -10px;
+          border-radius: 10px;
+          text-align: left;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+          transition: background 0.14s;
+        }
+
+        .dropdown-item-btn:hover {
+          background: #f0fdf7;
+        }
+
+        .dropdown-item-ko {
+          font-size: 15px;
+          font-weight: 600;
+          color: #1e293b;
+          line-height: 1.3;
+        }
+
+        .dropdown-item-btn:hover .dropdown-item-ko {
+          color: #059669;
+          font-weight: 700;
+        }
+
+        .dropdown-item-en {
+          font-size: 12.5px;
+          font-weight: 500;
+          color: #94a3b8;
+          line-height: 1.3;
+        }
+
+        .gnb-my-pill {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 6px 14px;
+          border-radius: 99px;
+          border: 1px solid #bbf7d0;
+          background: #f0fdf7;
+          color: #065f46;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.15s;
+        }
+
+        .gnb-my-pill:hover {
+          background: #dcfce7;
+        }
+      `}</style>
+
+      <div className="gnb-inner">
+        <div
+          className="gnb-logo-group"
+          onClick={() => handleSelectItem("main")}
+        >
+          <svg width="40" height="40" viewBox="0 0 72 72" fill="none">
+            <rect
+              x="8"
+              y="15"
+              width="48"
+              height="45"
+              rx="11"
+              transform="rotate(-7 8 15)"
+              fill="#4ecb96"
+            />
+            <rect
+              x="14"
+              y="25"
+              width="37"
+              height="28"
+              rx="5"
+              transform="rotate(-7 14 25)"
+              fill="#ffffff"
+            />
+            <rect
+              x="20"
+              y="9"
+              width="6"
+              height="12"
+              rx="3"
+              transform="rotate(-7 20 9)"
+              fill="#4ecb96"
+            />
+            <rect
+              x="39"
+              y="7"
+              width="6"
+              height="12"
+              rx="3"
+              transform="rotate(-7 39 7)"
+              fill="#4ecb96"
+            />
+            <circle
+              cx="54"
+              cy="53"
+              r="13"
+              fill="#4ecb96"
+              stroke="#ffffff"
+              strokeWidth="3.2"
+            />
+            <path
+              d="M49 53L52.5 56.5L59.5 49.5"
+              stroke="#ffffff"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="gnb-logo-text">하루잇</span>
+        </div>
+
+        <nav className="gnb-nav-links" ref={navRef}>
+          {/* 1. 기록 드롭다운 */}
+          <div className="gnb-menu-wrapper">
+            <button
+              type="button"
+              className={`gnb-nav-btn ${activeNav === "record" ? "active" : ""}`}
+              onClick={() =>
+                setOpenMenu(openMenu === "record" ? null : "record")
+              }
+            >
+              <span>기록</span>
+            </button>
+
+            {openMenu === "record" && (
+              <div className="gnb-dropdown-card">
+                <div className="dropdown-header-title">
+                  {DROPDOWN_MENUS.record.title}
+                </div>
+                <div className="dropdown-item-list">
+                  {DROPDOWN_MENUS.record.items.map((item) => (
+                    <button
+                      key={item.target}
+                      type="button"
+                      className="dropdown-item-btn"
+                      onClick={() => handleSelectItem(item.target)}
+                    >
+                      <span className="dropdown-item-ko">{item.label}</span>
+                      <span className="dropdown-item-en">{item.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2. 리포트 드롭다운 */}
+          <div className="gnb-menu-wrapper">
+            <button
+              type="button"
+              className={`gnb-nav-btn ${activeNav === "report" ? "active" : ""}`}
+              onClick={() =>
+                setOpenMenu(openMenu === "report" ? null : "report")
+              }
+            >
+              <span>리포트</span>
+            </button>
+
+            {openMenu === "report" && (
+              <div className="gnb-dropdown-card">
+                <div className="dropdown-header-title">
+                  {DROPDOWN_MENUS.report.title}
+                </div>
+                <div className="dropdown-item-list">
+                  {DROPDOWN_MENUS.report.items.map((item) => (
+                    <button
+                      key={item.target}
+                      type="button"
+                      className="dropdown-item-btn"
+                      onClick={() => handleSelectItem(item.target)}
+                    >
+                      <span className="dropdown-item-ko">{item.label}</span>
+                      <span className="dropdown-item-en">{item.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. 목표 단일 메뉴 */}
+          <div className="gnb-menu-wrapper">
+            <button
+              type="button"
+              className={`gnb-nav-btn ${activeNav === "goal" ? "active" : ""}`}
+              onClick={() => handleSelectItem("condition")}
+            >
+              <span>목표</span>
+            </button>
+          </div>
+        </nav>
+
+        <button
+          className="gnb-my-pill"
+          style={
+            activeNav === "my"
+              ? { background: "#bbf7d0", borderColor: "#4ecb96" }
+              : undefined
+          }
+          onClick={() => handleSelectItem("my")}
+        >
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: "#4ecb96",
+            }}
+          />
+          <span>MY</span>
+        </button>
+      </div>
+    </header>
+  );
+}
