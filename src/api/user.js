@@ -1,6 +1,10 @@
+import { clearAuthSession, handleUnauthorizedResponse } from "./authSession";
+
 const BASE_URL = "";
 
 async function parseResponse(response, fallbackMessage) {
+  await handleUnauthorizedResponse(response);
+
   if (!response.ok) {
     let detail = "";
     try {
@@ -43,6 +47,7 @@ export async function deleteMyAccount() {
     credentials: "include",
   });
   await parseResponse(response, "회원 탈퇴에 실패했어요.");
+  clearAuthSession();
   return true;
 }
 

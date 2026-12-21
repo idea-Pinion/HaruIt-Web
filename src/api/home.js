@@ -1,3 +1,5 @@
+import { handleUnauthorizedResponse } from "./authSession";
+
 const BASE_URL = "";
 
 // 1. 홈 AI/오늘의 메시지 조회
@@ -6,6 +8,8 @@ export async function getHomeMessage() {
     method: "GET",
     credentials: "include",
   });
+
+  await handleUnauthorizedResponse(response);
 
   if (!response.ok) {
     throw new Error("홈 메시지를 불러오지 못했어요.");
@@ -23,6 +27,8 @@ export async function getDailySummary(date) {
       credentials: "include",
     },
   );
+
+  await handleUnauthorizedResponse(response);
 
   if (!response.ok) {
     throw new Error("일별 요약 정보를 불러오지 못했어요.");
@@ -44,6 +50,8 @@ export async function updateDailySummary(date, payload) {
       body: JSON.stringify(payload),
     },
   );
+
+  await handleUnauthorizedResponse(response);
 
   if (!response.ok) {
     throw new Error("일별 정보를 수정하지 못했어요.");

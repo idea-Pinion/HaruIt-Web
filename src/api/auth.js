@@ -1,3 +1,5 @@
+import { clearAuthSession } from "./authSession";
+
 const BASE_URL = "";
 
 async function parseAuthResponse(response, fallbackMessage) {
@@ -83,10 +85,14 @@ export async function login(emailOrPayload, password) {
 }
 
 export async function logout() {
-  const response = await fetch(`${BASE_URL}/api/auth/logout`, {
-    method: "POST",
-    credentials: "include",
-  });
+  try {
+    const response = await fetch(`${BASE_URL}/api/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
 
-  return parseAuthResponse(response, "로그아웃에 실패했어요.");
+    return await parseAuthResponse(response, "로그아웃에 실패했어요.");
+  } finally {
+    clearAuthSession();
+  }
 }
