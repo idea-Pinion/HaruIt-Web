@@ -40,38 +40,74 @@ const VALID_PAGES: PageKey[] = [
   "my",
 ];
 
+const PAGE_STORAGE_KEY = "haruit_current_page";
+
+function isLoggedIn(): boolean {
+  try {
+    return localStorage.getItem(AUTH_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function getSavedPage(): PageKey {
+  try {
+    const saved = localStorage.getItem(PAGE_STORAGE_KEY)?.trim() as PageKey;
+    if (saved && VALID_PAGES.includes(saved) && saved !== "login") {
+      return saved;
+    }
+  } catch {
+    // 스토리지 접근 불가 시 무시
+  }
+  return "main";
+}
+
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageKey>(() => {
-    try {
-      return localStorage.getItem(AUTH_STORAGE_KEY) === "true"
-        ? "main"
-        : "login";
-    } catch {
+    if (!isLoggedIn()) {
       return "login";
     }
+    return getSavedPage();
   });
 
   const handleNavigate = (target: string) => {
     const cleanTarget = target?.trim() as PageKey;
-    if (VALID_PAGES.includes(cleanTarget)) {
-      setCurrentPage(cleanTarget);
-    } else {
+    if (!VALID_PAGES.includes(cleanTarget)) {
       console.warn("알 수 없는 페이지 이동 요청:", target);
+      return;
+    }
+
+    setCurrentPage(cleanTarget);
+
+    try {
+      if (cleanTarget === "login" || cleanTarget === "signup") {
+        localStorage.removeItem(PAGE_STORAGE_KEY);
+      } else if (isLoggedIn()) {
+        localStorage.setItem(PAGE_STORAGE_KEY, cleanTarget);
+      }
+    } catch {
+      // 스토리지 접근 불가 시 무시
     }
   };
 
   const handleLoginSuccess = () => {
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, "true");
+      localStorage.setItem(PAGE_STORAGE_KEY, "main");
     } catch {
       // 스토리지 접근 불가 시 무시
     }
-    handleNavigate("main");
+    setCurrentPage("main");
   };
 
   const handleLogout = () => {
     clearAuthSession();
-    handleNavigate("login");
+    try {
+      localStorage.removeItem(PAGE_STORAGE_KEY);
+    } catch {
+      // 스토리지 접근 불가 시 무시
+    }
+    setCurrentPage("login");
   };
 
   useEffect(() => {
@@ -81,6 +117,11 @@ export default function App() {
   useEffect(() => {
     const onUnauthorized = () => {
       clearAuthSession();
+      try {
+        localStorage.removeItem(PAGE_STORAGE_KEY);
+      } catch {
+        // 스토리지 접근 불가 시 무시
+      }
       setCurrentPage("login");
     };
 
