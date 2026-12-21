@@ -1,80 +1,187 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import Header from "./Header";
+import {
+  getCaffeineRecords,
+  createCaffeineRecord,
+  deleteCaffeineRecord,
+  getCaffeineItems,
+} from "./api/caffeine";
 
-const DRINK_OPTIONS = [
-  { name: "몬스터 에너지 (355ml)", mg: 100, category: "에너지 드링크" },
-  { name: "핫식스 더킹", mg: 100, category: "에너지 드링크" },
-  { name: "아메리카노 (1샷)", mg: 75, category: "커피" },
-  { name: "아메리카노 (2샷)", mg: 150, category: "커피" },
-  { name: "콜드브루 라떼", mg: 120, category: "커피" },
-  { name: "녹차 / 말차라떼", mg: 60, category: "티·음료" },
-];
+// 이번 주 월요일(YYYY-MM-DD) 계산
+function getWeekStartDate() {
+  const now = new Date();
+  const day = now.getDay(); // 0(일) ~ 6(토)
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + diffToMonday,
+  );
+  const y = monday.getFullYear();
+  const m = String(monday.getMonth() + 1).padStart(2, "0");
+  const d = String(monday.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export default function LifePage({ onNavigate }) {
-  const [selectedDay, setSelectedDay] = useState("We");
-  const [selectedDrink, setSelectedDrink] = useState(DRINK_OPTIONS[0].name);
+  const dayKeys = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+  const getTodayKey = () => {
+    const day = new Date().getDay(); // 0(일) ~ 6(토)
+    return day === 0 ? "Su" : dayKeys[day - 1];
+  };
+  const todayKey = getTodayKey();
+
+  const [selectedDay, setSelectedDay] = useState(todayKey);
+  const [drinkOptions, setDrinkOptions] = useState([]);
+  const [selectedItemId, setSelectedItemId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [weeklyIntake, setWeeklyIntake] = useState({
-    Su: [
-      {
-        id: 1,
-        name: "몬스터 에너지 (355ml)",
-        count: 1,
-        mg: 100,
-        time: "14:20",
-      },
-    ],
-    Mo: [{ id: 2, name: "아메리카노 (2샷)", count: 1, mg: 150, time: "09:10" }],
-    Tu: [
-      { id: 3, name: "콜드브루 라떼", count: 1, mg: 120, time: "10:30" },
-      { id: 31, name: "아메리카노 (2샷)", count: 1, mg: 150, time: "15:40" },
-    ],
+    Mo: [],
+    Tu: [],
     We: [],
-    Th: [{ id: 4, name: "아메리카노 (2샷)", count: 1, mg: 150, time: "11:00" }],
-    Fr: [{ id: 5, name: "녹차 / 말차라떼", count: 1, mg: 60, time: "16:15" }],
-    Sa: [{ id: 6, name: "콜드브루 라떼", count: 1, mg: 120, time: "13:00" }],
+    Th: [],
+    Fr: [],
+    Sa: [],
+    Su: [],
   });
 
-  const dayList = [
-    { key: "Su", label: "일요일 (10/5)", short: "일", date: "10/5" },
-    { key: "Mo", label: "월요일 (10/6)", short: "월", date: "10/6" },
-    { key: "Tu", label: "화요일 (10/7)", short: "화", date: "10/7" },
-    {
-      key: "We",
-      label: "수요일 (10/8 · 오늘)",
-      short: "수 (오늘)",
-      date: "10/8",
-    },
-    { key: "Th", label: "목요일 (10/9)", short: "목", date: "10/9" },
-    { key: "Fr", label: "금요일 (10/10)", short: "금", date: "10/10" },
-    { key: "Sa", label: "토요일 (10/11)", short: "토", date: "10/11" },
-  ];
-
-  const handleAddIntake = (e) => {
-    e.preventDefault();
-    const drinkObj =
-      DRINK_OPTIONS.find((d) => d.name === selectedDrink) || DRINK_OPTIONS[0];
+  // 이번 주 월요일 ~ 일요일 날짜 리스트 생성
+  const dayList = dayKeys.map((key, idx) => {
     const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const day = now.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const dateObj = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + diffToMonday + idx,
+    );
+    const shortNames = ["월", "화", "수", "목", "금", "토", "일"];
+    const fullNames = [
+      "월요일",
+      "화요일",
+      "수요일",
+      "목요일",
+      "금요일",
+      "토요일",
+      "일요일",
+    ];
+    const dateStr = `${dateObj.getMonth() + 1}/${dateObj.getDate()}`;
+    const isToday = key === todayKey;
 
-    const newEntry = {
-      id: Date.now(),
-      name: drinkObj.name,
-      count: Number(quantity),
-      mg: drinkObj.mg * Number(quantity),
-      time: timeStr,
+    return {
+      key,
+      label: `${fullNames[idx]} (${dateStr}${isToday ? " · 오늘" : ""})`,
+      short: isToday ? `${shortNames[idx]} (오늘)` : shortNames[idx],
+      date: dateStr,
+      isoDate: `${dateObj.getFullYear()}-${String(
+        dateObj.getMonth() + 1,
+      ).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`,
     };
-    setWeeklyIntake((prev) => ({
-      ...prev,
-      [selectedDay]: [...prev[selectedDay], newEntry],
-    }));
+  });
+
+  // 서버에서 음료 목록 불러오기
+  const fetchItems = async () => {
+    try {
+      const items = await getCaffeineItems();
+      setDrinkOptions(items);
+      if (items.length > 0) {
+        setSelectedItemId(String(items[0].itemId));
+      }
+    } catch (err) {
+      console.error("음료 목록 불러오기 에러:", err);
+    }
   };
 
-  const handleDeleteIntake = (dayKey, id) => {
-    setWeeklyIntake((prev) => ({
-      ...prev,
-      [dayKey]: prev[dayKey].filter((item) => item.id !== id),
-    }));
+  // 서버에서 주간 카페인 기록 불러오기
+  const fetchRecords = async () => {
+    try {
+      const weekStart = getWeekStartDate();
+      const records = await getCaffeineRecords(weekStart);
+
+      const grouped = {
+        Mo: [],
+        Tu: [],
+        We: [],
+        Th: [],
+        Fr: [],
+        Sa: [],
+        Su: [],
+      };
+      records.forEach((rec) => {
+        const dt = new Date(rec.intakeAt);
+        const jsDay = dt.getDay();
+        const key = jsDay === 0 ? "Su" : dayKeys[jsDay - 1];
+        const timeStr = `${String(dt.getHours()).padStart(2, "0")}:${String(
+          dt.getMinutes(),
+        ).padStart(2, "0")}`;
+
+        grouped[key].push({
+          id: rec.recordId,
+          name: rec.itemName,
+          count: 1,
+          mg: rec.caffeineMg,
+          time: timeStr,
+        });
+      });
+
+      setWeeklyIntake(grouped);
+    } catch (err) {
+      console.error("카페인 기록 불러오기 에러:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchItems();
+    fetchRecords();
+  }, []);
+
+  // 카페인 기록 추가 (서버 POST 요청)
+  const handleAddIntake = async (e) => {
+    e.preventDefault();
+    if (!selectedItemId) {
+      alert("음료를 선택해 주세요.");
+      return;
+    }
+
+    const targetDay = dayList.find((d) => d.key === selectedDay);
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(
+      now.getMinutes(),
+    ).padStart(2, "0")}:00`;
+    const intakeAt = `${targetDay.isoDate}T${timeStr}Z`;
+
+    setIsLoading(true);
+    try {
+      const count = Number(quantity);
+      for (let i = 0; i < count; i++) {
+        await createCaffeineRecord({
+          itemId: Number(selectedItemId),
+          intakeAt,
+        });
+      }
+      await fetchRecords();
+    } catch (err) {
+      alert("카페인 기록 추가에 실패했어요. 콘솔 에러를 확인해 주세요.");
+      console.error("카페인 추가 에러:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 카페인 기록 삭제 (서버 DELETE 요청)
+  const handleDeleteIntake = async (dayKey, id) => {
+    try {
+      await deleteCaffeineRecord(id);
+      setWeeklyIntake((prev) => ({
+        ...prev,
+        [dayKey]: prev[dayKey].filter((item) => item.id !== id),
+      }));
+    } catch (err) {
+      alert("삭제에 실패했어요.");
+      console.error("카페인 삭제 에러:", err);
+    }
   };
 
   const chartPoints = dayList.map((d, idx) => {
@@ -123,109 +230,6 @@ export default function LifePage({ onNavigate }) {
           flex-direction: column;
         }
 
-        /* 메인·수면·학습 페이지와 100% 동일한 상단 GNB 헤더 */
-        .header-bar {
-          width: 100%;
-          height: 68px;
-          background: #ffffff;
-          border-bottom: 1px solid #e5ece8;
-          position: sticky;
-          top: 0;
-          z-index: 40;
-          display: flex;
-          justify-content: center;
-          padding: 0 32px;
-        }
-
-        .header-inner {
-          width: 100%;
-          max-width: 1320px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-
-        .logo-group {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          cursor: pointer;
-        }
-
-        .logo-text {
-          font-size: 22px;
-          font-weight: 800;
-          color: #4ecb96;
-          letter-spacing: -0.5px;
-        }
-
-        .nav-links {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          height: 100%;
-        }
-
-        .nav-item {
-          height: 100%;
-          padding: 0 22px;
-          border: none;
-          background: transparent;
-          font-size: 15px;
-          font-weight: 600;
-          color: #64748b;
-          cursor: pointer;
-          position: relative;
-          display: flex;
-          align-items: center;
-          transition: color 0.15s;
-        }
-
-        .nav-item:hover {
-          color: #0f172a;
-        }
-
-        .nav-item.active {
-          color: #2eb880;
-          font-weight: 700;
-        }
-
-        .nav-item.active::after {
-          content: '';
-          position: absolute;
-          bottom: 0;
-          left: 16px;
-          right: 16px;
-          height: 2.5px;
-          background: #4ecb96;
-          border-radius: 2px 2px 0 0;
-        }
-
-        .user-menu {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .my-pill {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          padding: 6px 14px;
-          border-radius: 99px;
-          border: 1px solid #bbf7d0;
-          background: #f0fdf7;
-          color: #065f46;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: all 0.15s;
-        }
-        .my-pill:hover {
-          background: #dcfce7;
-        }
-
-        /* 메인·수면·학습 페이지와 100% 동일한 컨테이너 & 상단 타이틀/KPI 스트립 */
         .page-container {
           width: 100%;
           max-width: 1320px;
@@ -243,6 +247,7 @@ export default function LifePage({ onNavigate }) {
           flex-wrap: wrap;
           gap: 16px;
           margin-bottom: 24px;
+          text-align: left;
         }
 
         .page-title {
@@ -250,12 +255,14 @@ export default function LifePage({ onNavigate }) {
           font-weight: 800;
           color: #0f172a;
           letter-spacing: -0.5px;
+          text-align: left;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
           margin-top: 4px;
+          text-align: left;
         }
 
         .kpi-row {
@@ -288,7 +295,6 @@ export default function LifePage({ onNavigate }) {
           gap: 6px;
         }
 
-        /* 본문 2단 대시보드 */
         .dashboard-grid {
           display: grid;
           grid-template-columns: 380px minmax(0, 1fr);
@@ -318,6 +324,7 @@ export default function LifePage({ onNavigate }) {
           font-size: 17px;
           font-weight: 800;
           color: #0f172a;
+          text-align: left;
         }
 
         .board-badge {
@@ -341,6 +348,7 @@ export default function LifePage({ onNavigate }) {
           font-weight: 700;
           color: #334155;
           margin-bottom: 7px;
+          text-align: left;
         }
 
         .web-select {
@@ -373,8 +381,12 @@ export default function LifePage({ onNavigate }) {
           cursor: pointer;
           transition: background 0.15s;
         }
-        .primary-action-btn:hover {
+        .primary-action-btn:hover:not(:disabled) {
           background: #3ab984;
+        }
+        .primary-action-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
         }
 
         .report-split {
@@ -389,6 +401,7 @@ export default function LifePage({ onNavigate }) {
           border-radius: 14px;
           padding: 14px;
           background: #fafcfb;
+          text-align: left;
         }
 
         .safe-meter {
@@ -470,6 +483,7 @@ export default function LifePage({ onNavigate }) {
           display: flex;
           flex-direction: column;
           gap: 6px;
+          text-align: left;
         }
         .day-mg-card:hover {
           border-color: #cbd5e1;
@@ -493,110 +507,14 @@ export default function LifePage({ onNavigate }) {
           .page-container {
             padding: 20px 16px 40px;
           }
-          .header-bar {
-            padding: 0 16px;
-          }
         }
       `}</style>
 
-      {/* 메인·수면·학습 페이지와 100% 동일한 상단 GNB */}
-      <header className="header-bar">
-        <div className="header-inner">
-          <div
-            className="logo-group"
-            onClick={() => onNavigate && onNavigate("main")}
-          >
-            <svg width="40" height="40" viewBox="0 0 72 72" fill="none">
-              <rect
-                x="8"
-                y="15"
-                width="48"
-                height="45"
-                rx="11"
-                transform="rotate(-7 8 15)"
-                fill="#4ecb96"
-              />
-              <rect
-                x="14"
-                y="25"
-                width="37"
-                height="28"
-                rx="5"
-                transform="rotate(-7 14 25)"
-                fill="#ffffff"
-              />
-              <rect
-                x="20"
-                y="9"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-7 20 9)"
-                fill="#4ecb96"
-              />
-              <rect
-                x="39"
-                y="7"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-7 39 7)"
-                fill="#4ecb96"
-              />
-              <circle
-                cx="54"
-                cy="53"
-                r="13"
-                fill="#4ecb96"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-              />
-              <path
-                d="M49 53L52.5 56.5L59.5 49.5"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="logo-text">하루잇</span>
-          </div>
+      <Header activeNav="record" onNavigate={onNavigate} />
 
-          <nav className="nav-links">
-            {["기록", "리포트", "목표"].map((tab) => (
-              <button
-                key={tab}
-                className={`nav-item ${tab === "기록" ? "active" : ""}`}
-                onClick={() => onNavigate && onNavigate("main")}
-              >
-                {tab}
-              </button>
-            ))}
-          </nav>
-
-          <div className="user-menu">
-            <button
-              className="my-pill"
-              onClick={() => onNavigate && onNavigate("main")}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: "#4ecb96",
-                }}
-              />
-              <span>MY</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* 메인·수면·학습 페이지와 100% 동일한 상단 타이틀 & KPI 스트립 */}
       <div className="page-container">
         <div className="welcome-strip">
-          <div>
+          <div style={{ textAlign: "left" }}>
             <h1 className="page-title">오늘의 음료 섭취를 기록해 보세요</h1>
             <p className="page-subtitle">
               일일 권고 섭취량(400mg) 기준으로 요일별 카페인 섭취량을 모니터링할
@@ -631,7 +549,6 @@ export default function LifePage({ onNavigate }) {
           </div>
         </div>
 
-        {/* 본문 2단 대시보드 */}
         <div className="dashboard-grid">
           <section className="board-card">
             <div className="board-header">
@@ -659,14 +576,19 @@ export default function LifePage({ onNavigate }) {
                 <label className="label-sm">음료 선택</label>
                 <select
                   className="web-select"
-                  value={selectedDrink}
-                  onChange={(e) => setSelectedDrink(e.target.value)}
+                  value={selectedItemId}
+                  onChange={(e) => setSelectedItemId(e.target.value)}
+                  disabled={drinkOptions.length === 0}
                 >
-                  {DRINK_OPTIONS.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      [{d.category}] {d.name} ({d.mg}mg)
-                    </option>
-                  ))}
+                  {drinkOptions.length === 0 ? (
+                    <option value="">음료 목록 불러오는 중...</option>
+                  ) : (
+                    drinkOptions.map((d) => (
+                      <option key={d.itemId} value={d.itemId}>
+                        {d.name} ({d.caffeineMg}mg)
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -685,8 +607,12 @@ export default function LifePage({ onNavigate }) {
                 </select>
               </div>
 
-              <button type="submit" className="primary-action-btn">
-                섭취 내역 추가하기
+              <button
+                type="submit"
+                className="primary-action-btn"
+                disabled={isLoading || drinkOptions.length === 0}
+              >
+                {isLoading ? "저장 중..." : "섭취 내역 추가하기"}
               </button>
             </form>
           </section>
@@ -705,6 +631,7 @@ export default function LifePage({ onNavigate }) {
                     fontWeight: 700,
                     color: "#475569",
                     marginBottom: 8,
+                    textAlign: "left",
                   }}
                 >
                   요일별 카페인 추이 (mg)
@@ -866,7 +793,6 @@ export default function LifePage({ onNavigate }) {
           </section>
         </div>
 
-        {/* 하단 주간 요약 카드 */}
         <section className="board-card">
           <div className="board-header">
             <h2 className="board-title">주간 카페인 섭취 현황</h2>

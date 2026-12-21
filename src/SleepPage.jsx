@@ -1,43 +1,35 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import Header from "./Header";
+import {
+  getSleepRecords,
+  createSleepRecord,
+  deleteSleepRecord,
+} from "./api/sleep";
+
+// 이번 주 월요일(YYYY-MM-DD) 계산
+function getWeekStartDate() {
+  const now = new Date();
+  const day = now.getDay(); // 0(일) ~ 6(토)
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + diffToMonday,
+  );
+  const y = monday.getFullYear();
+  const m = String(monday.getMonth() + 1).padStart(2, "0");
+  const d = String(monday.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export default function SleepPage({ onNavigate }) {
   const [bedTime, setBedTime] = useState("23:00");
   const [wakeTime, setWakeTime] = useState("07:00");
   const [quality, setQuality] = useState("normal");
   const [note, setNote] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const [records, setRecords] = useState([
-    {
-      id: 1,
-      date: "10월 8일",
-      bedTime: "23:00",
-      wakeTime: "07:00",
-      minutes: 480,
-      duration: "8시간 0분",
-      quality: "good",
-      note: "중간에 깨지 않고 푹 잤다.",
-    },
-    {
-      id: 2,
-      date: "10월 7일",
-      bedTime: "00:10",
-      wakeTime: "07:30",
-      minutes: 440,
-      duration: "7시간 20분",
-      quality: "normal",
-      note: "자기 전에 스트레칭을 했더니 아침이 가벼웠다.",
-    },
-    {
-      id: 3,
-      date: "10월 6일",
-      bedTime: "23:20",
-      wakeTime: "06:50",
-      minutes: 450,
-      duration: "7시간 30분",
-      quality: "good",
-      note: "알람 울리기 전에 개운하게 눈이 떠짐.",
-    },
-  ]);
+  const [records, setRecords] = useState([]);
 
   const getDiffMinutes = (start, end) => {
     if (!start || !end) return 0;
@@ -54,26 +46,114 @@ export default function SleepPage({ onNavigate }) {
     return `${hrs}시간 ${m}분`;
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
-    if (!bedTime || !wakeTime) return;
-    const diffMins = getDiffMinutes(bedTime, wakeTime);
-    const newItem = {
-      id: Date.now(),
-      date: "오늘",
-      bedTime,
-      wakeTime,
-      minutes: diffMins,
-      duration: formatMinutes(diffMins),
-      quality,
-      note: note.trim() || "오늘의 수면 기록",
-    };
-    setRecords([newItem, ...records]);
-    setNote("");
+  const formatTimeFromISO = (isoStr) => {
+    if (!isoStr) return "00:00";
+    // 서버 응답 끝에 Z가 없으면 UTC 기준으로 해석하도록 Z를 붙여줌
+    const normalized =
+      isoStr.endsWith("Z") || isoStr.includes("+") ? isoStr : `${isoStr}Z`;
+    const dt = new Date(normalized);
+    return `${String(dt.getHours()).padStart(2, "0")}:${String(
+      dt.getMinutes(),
+    ).padStart(2, "0")}`;
   };
 
-  const handleDelete = (id) => {
-    setRecords(records.filter((item) => item.id !== id));
+  const formatDateLabel = (dateStr) => {
+    if (!dateStr) return "";
+    const [, m, d] = dateStr.split("-");
+    return `${Number(m)}월 ${Number(d)}일`;
+  };
+
+  // 서버에서 주간 수면 기록 불러오기
+  const fetchRecords = async () => {
+    try {
+      const weekStart = getWeekStartDate();
+      const data = await getSleepRecords(weekStart);
+
+      const mapped = data.map((rec) => {
+        const mins =
+          rec.sleepMinutes ||
+          getDiffMinutes(
+            formatTimeFromISO(rec.bedTime),
+            formatTimeFromISO(rec.wakeTime),
+          );
+        return {
+          id: rec.recordId,
+          date: formatDateLabel(rec.sleepDate),
+          bedTime: formatTimeFromISO(rec.bedTime),
+          wakeTime: formatTimeFromISO(rec.wakeTime),
+          minutes: mins,
+          duration: formatMinutes(mins),
+          quality: "good", // 백엔드에 별도 필드가 없어 기본값 표시
+          note: "수면 기록",
+        };
+      });
+
+      setRecords(mapped);
+    } catch (err) {
+      console.error("수면 기록 불러오기 에러:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchRecords();
+  }, []);
+
+  // 서버에 수면 기록 저장 (POST)
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!bedTime || !wakeTime) return;
+
+    const now = new Date();
+    const [bh, bm] = bedTime.split(":").map(Number);
+    const [wh, wm] = wakeTime.split(":").map(Number);
+
+    // 기상 시간은 오늘 날짜 기준으로 설정
+    const wakeDate = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      wh,
+      wm,
+      0,
+    );
+    // 취침 시간은 오늘 날짜 기준으로 설정하되, 기상 시간보다 늦으면 어제로 설정
+    const bedDate = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      bh,
+      bm,
+      0,
+    );
+    if (bedDate >= wakeDate) {
+      bedDate.setDate(bedDate.getDate() - 1);
+    }
+
+    setIsLoading(true);
+    try {
+      await createSleepRecord({
+        bedTime: bedDate.toISOString(),
+        wakeTime: wakeDate.toISOString(),
+      });
+      setNote("");
+      await fetchRecords();
+    } catch (err) {
+      alert("수면 기록 저장에 실패했어요. 콘솔 에러를 확인해 주세요.");
+      console.error("수면 저장 에러:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 서버에서 수면 기록 삭제 (DELETE)
+  const handleDelete = async (id) => {
+    try {
+      await deleteSleepRecord(id);
+      setRecords((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      alert("수면 기록 삭제에 실패했어요.");
+      console.error("수면 삭제 에러:", err);
+    }
   };
 
   const avgMinutes =
@@ -97,6 +177,10 @@ export default function SleepPage({ onNavigate }) {
       <style>{`
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 
+        html {
+          overflow-y: scroll;
+        }
+
         * {
           box-sizing: border-box;
           margin: 0;
@@ -119,109 +203,6 @@ export default function SleepPage({ onNavigate }) {
           flex-direction: column;
         }
 
-        /* 메인 페이지와 100% 동일한 상단 GNB 헤더 */
-        .header-bar {
-          width: 100%;
-          height: 68px;
-          background: #ffffff;
-          border-bottom: 1px solid #e5ece8;
-          position: sticky;
-          top: 0;
-          z-index: 40;
-          display: flex;
-          justify-content: center;
-          padding: 0 32px;
-        }
-
-        .header-inner {
-          width: 100%;
-          max-width: 1320px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-
-        .logo-group {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          cursor: pointer;
-        }
-
-        .logo-text {
-          font-size: 22px;
-          font-weight: 800;
-          color: #4ecb96;
-          letter-spacing: -0.5px;
-        }
-
-        .nav-links {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          height: 100%;
-        }
-
-        .nav-item {
-          height: 100%;
-          padding: 0 22px;
-          border: none;
-          background: transparent;
-          font-size: 15px;
-          font-weight: 600;
-          color: #64748b;
-          cursor: pointer;
-          position: relative;
-          display: flex;
-          align-items: center;
-          transition: color 0.15s;
-        }
-
-        .nav-item:hover {
-          color: #0f172a;
-        }
-
-        .nav-item.active {
-          color: #2eb880;
-          font-weight: 700;
-        }
-
-        .nav-item.active::after {
-          content: '';
-          position: absolute;
-          bottom: 0;
-          left: 16px;
-          right: 16px;
-          height: 2.5px;
-          background: #4ecb96;
-          border-radius: 2px 2px 0 0;
-        }
-
-        .user-menu {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .my-pill {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          padding: 6px 14px;
-          border-radius: 99px;
-          border: 1px solid #bbf7d0;
-          background: #f0fdf7;
-          color: #065f46;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: all 0.15s;
-        }
-        .my-pill:hover {
-          background: #dcfce7;
-        }
-
-        /* 메인 페이지와 100% 동일한 컨테이너 및 상단 타이틀/KPI 스트립 */
         .page-container {
           width: 100%;
           max-width: 1320px;
@@ -239,6 +220,7 @@ export default function SleepPage({ onNavigate }) {
           flex-wrap: wrap;
           gap: 16px;
           margin-bottom: 24px;
+          text-align: left;
         }
 
         .page-title {
@@ -246,12 +228,14 @@ export default function SleepPage({ onNavigate }) {
           font-weight: 800;
           color: #0f172a;
           letter-spacing: -0.5px;
+          text-align: left;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
           margin-top: 4px;
+          text-align: left;
         }
 
         .kpi-row {
@@ -284,13 +268,11 @@ export default function SleepPage({ onNavigate }) {
           gap: 6px;
         }
 
-        /* 본문 2단 카드 그리드 (1320px 폭 꽉 채움) */
         .sleep-content-grid {
-          flex: 1;
           display: grid;
           grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
           gap: 24px;
-          align-items: stretch;
+          align-items: start;
         }
 
         .board-card {
@@ -333,6 +315,7 @@ export default function SleepPage({ onNavigate }) {
           font-size: 17px;
           font-weight: 800;
           color: #0f172a;
+          text-align: left;
         }
 
         .board-badge {
@@ -344,9 +327,7 @@ export default function SleepPage({ onNavigate }) {
           border-radius: 99px;
         }
 
-        /* 좌측 수면 입력 폼 */
         .sleep-form {
-          flex: 1;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
@@ -365,6 +346,7 @@ export default function SleepPage({ onNavigate }) {
           font-weight: 700;
           color: #334155;
           margin-bottom: 7px;
+          text-align: left;
         }
 
         .time-input {
@@ -439,11 +421,14 @@ export default function SleepPage({ onNavigate }) {
           cursor: pointer;
           transition: background 0.15s;
         }
-        .primary-action-btn:hover {
+        .primary-action-btn:hover:not(:disabled) {
           background: #3ab984;
         }
+        .primary-action-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
 
-        /* 우측 수면 기록 내역 */
         .record-list {
           display: flex;
           flex-direction: column;
@@ -506,6 +491,7 @@ export default function SleepPage({ onNavigate }) {
           font-size: 13.5px;
           color: #475569;
           margin-top: 6px;
+          text-align: left;
         }
 
         .delete-btn {
@@ -532,110 +518,14 @@ export default function SleepPage({ onNavigate }) {
           .page-container {
             padding: 20px 16px 40px;
           }
-          .header-bar {
-            padding: 0 16px;
-          }
         }
       `}</style>
 
-      {/* 메인 페이지와 100% 동일한 상단 GNB */}
-      <header className="header-bar">
-        <div className="header-inner">
-          <div
-            className="logo-group"
-            onClick={() => onNavigate && onNavigate("main")}
-          >
-            <svg width="40" height="40" viewBox="0 0 72 72" fill="none">
-              <rect
-                x="8"
-                y="15"
-                width="48"
-                height="45"
-                rx="11"
-                transform="rotate(-7 8 15)"
-                fill="#4ecb96"
-              />
-              <rect
-                x="14"
-                y="25"
-                width="37"
-                height="28"
-                rx="5"
-                transform="rotate(-7 14 25)"
-                fill="#ffffff"
-              />
-              <rect
-                x="20"
-                y="9"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-7 20 9)"
-                fill="#4ecb96"
-              />
-              <rect
-                x="39"
-                y="7"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-7 39 7)"
-                fill="#4ecb96"
-              />
-              <circle
-                cx="54"
-                cy="53"
-                r="13"
-                fill="#4ecb96"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-              />
-              <path
-                d="M49 53L52.5 56.5L59.5 49.5"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="logo-text">하루잇</span>
-          </div>
+      <Header activeNav="record" onNavigate={onNavigate} />
 
-          <nav className="nav-links">
-            {["기록", "리포트", "목표"].map((tab) => (
-              <button
-                key={tab}
-                className={`nav-item ${tab === "기록" ? "active" : ""}`}
-                onClick={() => onNavigate && onNavigate("main")}
-              >
-                {tab}
-              </button>
-            ))}
-          </nav>
-
-          <div className="user-menu">
-            <button
-              className="my-pill"
-              onClick={() => onNavigate && onNavigate("main")}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: "#4ecb96",
-                }}
-              />
-              <span>MY</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* 메인 페이지와 동일한 1320px 컨테이너 + 상단 타이틀/KPI 바 */}
       <div className="page-container">
         <div className="welcome-strip">
-          <div>
+          <div style={{ textAlign: "left" }}>
             <h1 className="page-title">오늘의 수면을 기록해 보세요</h1>
             <p className="page-subtitle">
               취침 및 기상 시간과 수면 만족도를 기록해 컨디션 패턴을 파악할 수
@@ -691,9 +581,7 @@ export default function SleepPage({ onNavigate }) {
           </div>
         </div>
 
-        {/* 본문 2단 그리드 */}
         <div className="sleep-content-grid">
-          {/* 좌측: 오늘의 수면 기록하기 */}
           <section className="board-card">
             <div className="board-header">
               <div className="board-header-left">
@@ -772,13 +660,16 @@ export default function SleepPage({ onNavigate }) {
                 </div>
               </div>
 
-              <button type="submit" className="primary-action-btn">
-                기록 저장하기
+              <button
+                type="submit"
+                className="primary-action-btn"
+                disabled={isLoading}
+              >
+                {isLoading ? "저장 중..." : "기록 저장하기"}
               </button>
             </form>
           </section>
 
-          {/* 우측: 수면 기록 내역 */}
           <section className="board-card">
             <div className="board-header">
               <div className="board-header-left">
@@ -804,7 +695,7 @@ export default function SleepPage({ onNavigate }) {
             {records.length === 0 ? (
               <div
                 style={{
-                  flex: 1,
+                  padding: "48px 0",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",

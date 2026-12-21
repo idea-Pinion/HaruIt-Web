@@ -1,4 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import Header from "./Header";
+import {
+  getStudyRecords,
+  createStudyRecord,
+  deleteStudyRecord,
+} from "./api/study";
 
 const SUBJECT_TAGS = [
   {
@@ -31,31 +37,68 @@ const SUBJECT_TAGS = [
   },
 ];
 
+const DAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"];
+
+function formatLocalDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getTodayDateString() {
+  return formatLocalDate(new Date());
+}
+
+// 이번 주 월요일(YYYY-MM-DD) 계산
+function getWeekStartDate() {
+  const now = new Date();
+  const day = now.getDay(); // 0(일) ~ 6(토)
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + diffToMonday,
+  );
+  return formatLocalDate(monday);
+}
+
+// 이번 주 월~일 날짜 목록 생성
+function getCurrentWeekDates() {
+  const mondayStr = getWeekStartDate();
+  const [y, m, d] = mondayStr.split("-").map(Number);
+  const todayStr = getTodayDateString();
+
+  return DAY_NAMES.map((dayLabel, idx) => {
+    const dt = new Date(y, m - 1, d + idx);
+    const fullDate = formatLocalDate(dt);
+    const shortDate = `${dt.getMonth() + 1}/${dt.getDate()}`;
+    return {
+      day: fullDate === todayStr ? `${dayLabel} (오늘)` : dayLabel,
+      date: shortDate,
+      fullDate,
+      isToday: fullDate === todayStr,
+    };
+  });
+}
+
+function getTodayDisplayLabel() {
+  const now = new Date();
+  const days = ["일", "월", "화", "수", "목", "금", "토"];
+  return `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 (${days[now.getDay()]})`;
+}
+
 export default function StudyPage({ onNavigate }) {
   const [subject, setSubject] = useState("dev");
   const [startTime, setStartTime] = useState("14:00");
   const [endTime, setEndTime] = useState("16:30");
   const [memo, setMemo] = useState("");
   const [dailyGoalHours] = useState(6);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const [studyList, setStudyList] = useState([
-    {
-      id: 1,
-      subject: "dev",
-      startTime: "11:00",
-      endTime: "14:00",
-      minutes: 180,
-      memo: "중간에 살짝 졸았지만 그 뒤로는 리액트 컴포넌트 구조 잡고 집중해서 구현함",
-    },
-    {
-      id: 2,
-      subject: "algo",
-      startTime: "09:00",
-      endTime: "10:30",
-      minutes: 90,
-      memo: "BFS / DFS 기출 문제 3문제 풀이 및 시간복잡도 정리",
-    },
-  ]);
+  const [allWeekRecords, setAllWeekRecords] = useState([]);
+
+  const todayStr = getTodayDateString();
 
   const calcMinutes = (s, e) => {
     if (!s || !e) return 0;
@@ -82,26 +125,81 @@ export default function StudyPage({ onNavigate }) {
     setEndTime(`${nh}:${nm}`);
   };
 
-  const handleAddStudy = (e) => {
+  // 서버에서 주간 공부 기록 불러오기
+  const fetchRecords = async () => {
+    try {
+      const weekStart = getWeekStartDate();
+      const data = await getStudyRecords(weekStart);
+
+      const mapped = data.map((rec) => {
+        const matchedTag =
+          SUBJECT_TAGS.find(
+            (t) => t.label === rec.subject || t.id === rec.subject,
+          ) || SUBJECT_TAGS[0];
+        return {
+          id: rec.recordId,
+          studyDate: rec.studyDate,
+          subject: matchedTag.id,
+          rawSubject: rec.subject,
+          startTime: "-",
+          endTime: "-",
+          minutes: rec.minutes || 0,
+          memo: rec.subject || "집중 학습 세션 완료",
+        };
+      });
+
+      setAllWeekRecords(mapped);
+    } catch (err) {
+      console.error("공부 기록 불러오기 에러:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchRecords();
+  }, []);
+
+  // 서버에 공부 기록 저장 (POST)
+  const handleAddStudy = async (e) => {
     e.preventDefault();
     const mins = calcMinutes(startTime, endTime);
     if (mins <= 0) return;
 
-    const newRecord = {
-      id: Date.now(),
-      subject,
-      startTime,
-      endTime,
-      minutes: mins,
-      memo: memo.trim() || "집중 학습 세션 완료",
-    };
-    setStudyList([newRecord, ...studyList]);
-    setMemo("");
+    const selectedTag =
+      SUBJECT_TAGS.find((t) => t.id === subject) || SUBJECT_TAGS[0];
+    const subjectText = memo.trim()
+      ? `${selectedTag.label} - ${memo.trim()}`
+      : selectedTag.label;
+
+    setIsLoading(true);
+    try {
+      await createStudyRecord({
+        studyDate: todayStr,
+        subject: subjectText,
+        minutes: mins,
+      });
+      setMemo("");
+      await fetchRecords();
+    } catch (err) {
+      alert("공부 기록 저장에 실패했어요. 콘솔 에러를 확인해 주세요.");
+      console.error("공부 저장 에러:", err);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleDelete = (id) => {
-    setStudyList(studyList.filter((item) => item.id !== id));
+  // 서버에서 공부 기록 삭제 (DELETE)
+  const handleDelete = async (id) => {
+    try {
+      await deleteStudyRecord(id);
+      setAllWeekRecords((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      alert("공부 기록 삭제에 실패했어요.");
+      console.error("공부 삭제 에러:", err);
+    }
   };
+
+  // 오늘 기록만 필터링
+  const studyList = allWeekRecords.filter((r) => r.studyDate === todayStr);
 
   const totalTodayMins = studyList.reduce((acc, cur) => acc + cur.minutes, 0);
   const totalTodayHours = Math.round((totalTodayMins / 60) * 10) / 10;
@@ -110,21 +208,18 @@ export default function StudyPage({ onNavigate }) {
     Math.round((totalTodayHours / dailyGoalHours) * 100),
   );
 
-  const weekDays = [
-    { day: "일", date: "10/5", hours: 4.5, target: 6 },
-    { day: "월", date: "10/6", hours: 6.0, target: 6 },
-    { day: "화", date: "10/7", hours: 5.0, target: 6 },
-    {
-      day: "수 (오늘)",
-      date: "10/8",
-      hours: totalTodayHours,
-      target: 6,
-      isToday: true,
-    },
-    { day: "목", date: "10/9", hours: 0, target: 6 },
-    { day: "금", date: "10/10", hours: 0, target: 6 },
-    { day: "토", date: "10/11", hours: 0, target: 6 },
-  ];
+  // 이번 주 요일별 합계 계산
+  const weekDays = getCurrentWeekDates().map((d) => {
+    const dayMins = allWeekRecords
+      .filter((r) => r.studyDate === d.fullDate)
+      .reduce((acc, cur) => acc + cur.minutes, 0);
+    const hours = Math.round((dayMins / 60) * 10) / 10;
+    return {
+      ...d,
+      hours,
+      target: dailyGoalHours,
+    };
+  });
 
   const weeklyTotalHours = weekDays.reduce((acc, d) => acc + d.hours, 0);
 
@@ -155,109 +250,6 @@ export default function StudyPage({ onNavigate }) {
           flex-direction: column;
         }
 
-        /* 메인·수면 페이지와 100% 동일한 상단 GNB 헤더 */
-        .header-bar {
-          width: 100%;
-          height: 68px;
-          background: #ffffff;
-          border-bottom: 1px solid #e5ece8;
-          position: sticky;
-          top: 0;
-          z-index: 40;
-          display: flex;
-          justify-content: center;
-          padding: 0 32px;
-        }
-
-        .header-inner {
-          width: 100%;
-          max-width: 1320px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-
-        .logo-group {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          cursor: pointer;
-        }
-
-        .logo-text {
-          font-size: 22px;
-          font-weight: 800;
-          color: #4ecb96;
-          letter-spacing: -0.5px;
-        }
-
-        .nav-links {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          height: 100%;
-        }
-
-        .nav-item {
-          height: 100%;
-          padding: 0 22px;
-          border: none;
-          background: transparent;
-          font-size: 15px;
-          font-weight: 600;
-          color: #64748b;
-          cursor: pointer;
-          position: relative;
-          display: flex;
-          align-items: center;
-          transition: color 0.15s;
-        }
-
-        .nav-item:hover {
-          color: #0f172a;
-        }
-
-        .nav-item.active {
-          color: #2eb880;
-          font-weight: 700;
-        }
-
-        .nav-item.active::after {
-          content: '';
-          position: absolute;
-          bottom: 0;
-          left: 16px;
-          right: 16px;
-          height: 2.5px;
-          background: #4ecb96;
-          border-radius: 2px 2px 0 0;
-        }
-
-        .user-menu {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .my-pill {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          padding: 6px 14px;
-          border-radius: 99px;
-          border: 1px solid #bbf7d0;
-          background: #f0fdf7;
-          color: #065f46;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: all 0.15s;
-        }
-        .my-pill:hover {
-          background: #dcfce7;
-        }
-
-        /* 메인·수면 페이지와 100% 동일한 컨테이너 & 상단 타이틀/KPI 스트립 */
         .page-container {
           width: 100%;
           max-width: 1320px;
@@ -275,6 +267,7 @@ export default function StudyPage({ onNavigate }) {
           flex-wrap: wrap;
           gap: 16px;
           margin-bottom: 24px;
+          text-align: left;
         }
 
         .page-title {
@@ -282,12 +275,14 @@ export default function StudyPage({ onNavigate }) {
           font-weight: 800;
           color: #0f172a;
           letter-spacing: -0.5px;
+          text-align: left;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
           margin-top: 4px;
+          text-align: left;
         }
 
         .kpi-row {
@@ -320,7 +315,6 @@ export default function StudyPage({ onNavigate }) {
           gap: 6px;
         }
 
-        /* 메인 2단 대시보드 */
         .dashboard-grid {
           display: grid;
           grid-template-columns: 420px minmax(0, 1fr);
@@ -350,6 +344,7 @@ export default function StudyPage({ onNavigate }) {
           font-size: 17px;
           font-weight: 800;
           color: #0f172a;
+          text-align: left;
         }
 
         .board-badge {
@@ -361,7 +356,6 @@ export default function StudyPage({ onNavigate }) {
           border-radius: 99px;
         }
 
-        /* 좌측 학습 입력 폼 */
         .form-col {
           display: flex;
           flex-direction: column;
@@ -374,6 +368,7 @@ export default function StudyPage({ onNavigate }) {
           font-weight: 700;
           color: #334155;
           margin-bottom: 7px;
+          text-align: left;
         }
 
         .tag-grid {
@@ -489,11 +484,14 @@ export default function StudyPage({ onNavigate }) {
           cursor: pointer;
           transition: background 0.15s;
         }
-        .primary-action-btn:hover {
+        .primary-action-btn:hover:not(:disabled) {
           background: #3ab984;
         }
+        .primary-action-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
 
-        /* 우측 목표 프로그레스 + 테이블형 학습 로그 */
         .goal-progress-box {
           background: #f8faf9;
           border: 1px solid #e2e8f0;
@@ -541,6 +539,7 @@ export default function StudyPage({ onNavigate }) {
         }
 
         .log-table td {
+          text-align: left;
           padding: 14px 12px;
           border-bottom: 1px solid #f1f5f9;
           font-size: 13.5px;
@@ -587,7 +586,6 @@ export default function StudyPage({ onNavigate }) {
           background: #fff1f2;
         }
 
-        /* 하단 주간 리포트 그리드 */
         .weekly-grid {
           display: grid;
           grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -602,6 +600,7 @@ export default function StudyPage({ onNavigate }) {
           display: flex;
           flex-direction: column;
           gap: 8px;
+          text-align: left;
         }
         .day-stat-card.today {
           background: #f0fdf7;
@@ -650,110 +649,14 @@ export default function StudyPage({ onNavigate }) {
           .page-container {
             padding: 20px 16px 40px;
           }
-          .header-bar {
-            padding: 0 16px;
-          }
         }
       `}</style>
 
-      {/* 메인·수면 페이지와 100% 동일한 상단 GNB */}
-      <header className="header-bar">
-        <div className="header-inner">
-          <div
-            className="logo-group"
-            onClick={() => onNavigate && onNavigate("main")}
-          >
-            <svg width="40" height="40" viewBox="0 0 72 72" fill="none">
-              <rect
-                x="8"
-                y="15"
-                width="48"
-                height="45"
-                rx="11"
-                transform="rotate(-7 8 15)"
-                fill="#4ecb96"
-              />
-              <rect
-                x="14"
-                y="25"
-                width="37"
-                height="28"
-                rx="5"
-                transform="rotate(-7 14 25)"
-                fill="#ffffff"
-              />
-              <rect
-                x="20"
-                y="9"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-7 20 9)"
-                fill="#4ecb96"
-              />
-              <rect
-                x="39"
-                y="7"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-7 39 7)"
-                fill="#4ecb96"
-              />
-              <circle
-                cx="54"
-                cy="53"
-                r="13"
-                fill="#4ecb96"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-              />
-              <path
-                d="M49 53L52.5 56.5L59.5 49.5"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="logo-text">하루잇</span>
-          </div>
+      <Header activeNav="record" onNavigate={onNavigate} />
 
-          <nav className="nav-links">
-            {["기록", "리포트", "목표"].map((tab) => (
-              <button
-                key={tab}
-                className={`nav-item ${tab === "기록" ? "active" : ""}`}
-                onClick={() => onNavigate && onNavigate("main")}
-              >
-                {tab}
-              </button>
-            ))}
-          </nav>
-
-          <div className="user-menu">
-            <button
-              className="my-pill"
-              onClick={() => onNavigate && onNavigate("main")}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: "#4ecb96",
-                }}
-              />
-              <span>MY</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* 메인·수면 페이지와 100% 동일한 상단 타이틀 & KPI 스트립 */}
       <div className="page-container">
         <div className="welcome-strip">
-          <div>
+          <div style={{ textAlign: "left" }}>
             <h1 className="page-title">오늘의 학습을 기록해 보세요</h1>
             <p className="page-subtitle">
               과목별 집중 시간을 기록하고 주간 학습 목표 달성 현황을 관리할 수
@@ -788,7 +691,6 @@ export default function StudyPage({ onNavigate }) {
           </div>
         </div>
 
-        {/* 메인 2단 대시보드 */}
         <div className="dashboard-grid">
           <section className="board-card">
             <div className="board-header">
@@ -874,9 +776,14 @@ export default function StudyPage({ onNavigate }) {
                 />
               </div>
 
-              <button type="submit" className="primary-action-btn">
-                학습 세션 저장 (
-                {formatDuration(calcMinutes(startTime, endTime))})
+              <button
+                type="submit"
+                className="primary-action-btn"
+                disabled={isLoading}
+              >
+                {isLoading
+                  ? "저장 중..."
+                  : `학습 세션 저장 (${formatDuration(calcMinutes(startTime, endTime))})`}
               </button>
             </form>
           </section>
@@ -886,7 +793,7 @@ export default function StudyPage({ onNavigate }) {
               <h2 className="board-title">
                 오늘의 학습 로그 ({studyList.length}건)
               </h2>
-              <span className="board-badge">2026년 10월 8일 (수)</span>
+              <span className="board-badge">{getTodayDisplayLabel()}</span>
             </div>
 
             <div className="goal-progress-box">
@@ -921,9 +828,8 @@ export default function StudyPage({ onNavigate }) {
                 <thead>
                   <tr>
                     <th>영역</th>
-                    <th>시간대</th>
                     <th>소요 시간</th>
-                    <th>학습 메모</th>
+                    <th>학습 내용</th>
                     <th style={{ textAlign: "right" }}>관리</th>
                   </tr>
                 </thead>
@@ -944,16 +850,6 @@ export default function StudyPage({ onNavigate }) {
                           >
                             {tagInfo.label}
                           </span>
-                        </td>
-                        <td
-                          style={{
-                            fontWeight: 700,
-                            color: "#0f172a",
-                            whiteSpace: "nowrap",
-                            fontVariantNumeric: "tabular-nums",
-                          }}
-                        >
-                          {item.startTime} - {item.endTime}
                         </td>
                         <td>
                           <span className="dur-badge">
@@ -980,10 +876,9 @@ export default function StudyPage({ onNavigate }) {
           </section>
         </div>
 
-        {/* 하단 주간 학습 리포트 */}
         <section className="board-card">
           <div className="board-header">
-            <h2 className="board-title">주간 학습 현황 (10월 1주차)</h2>
+            <h2 className="board-title">주간 학습 현황 (이번 주)</h2>
             <span className="board-badge">
               일일 권장 목표: {dailyGoalHours}시간
             </span>

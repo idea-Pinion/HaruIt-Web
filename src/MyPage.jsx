@@ -1,15 +1,23 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Header from "./Header";
+import {
+  getMyProfile,
+  updateMyProfile,
+  deleteMyAccount,
+  changeMyPassword,
+} from "./api/user";
+import { getLifetimeReport } from "./api/report";
 
 export default function MyPage({ onNavigate }) {
   // 프로필 상태
   const [userName, setUserName] = useState("1100 홍길동");
   const [schoolName, setSchoolName] =
     useState("광주 소프트웨어 마이스터고등학교");
-  const [userEmail] = useState("honggildong@gsm.hs.kr");
+  const [userEmail, setUserEmail] = useState("honggildong@gsm.hs.kr");
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [draftName, setDraftName] = useState(userName);
   const [draftSchool, setDraftSchool] = useState(schoolName);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // 활동 통계 상태 (기록 초기화 시 0으로 리셋)
   const [stats, setStats] = useState({
@@ -37,12 +45,104 @@ export default function MyPage({ onNavigate }) {
     setTimeout(() => setToastMsg(""), 2500);
   };
 
-  const handleSaveProfile = (e) => {
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadMyData = async () => {
+      try {
+        const me = await getMyProfile();
+        if (!cancelled && me) {
+          const nextName = me.name || me.userName || me.nickname;
+          const nextSchool = me.school || me.schoolName;
+          const nextEmail = me.email;
+          if (nextName) {
+            setUserName(nextName);
+            setDraftName(nextName);
+          }
+          if (nextSchool) {
+            setSchoolName(nextSchool);
+            setDraftSchool(nextSchool);
+          }
+          if (nextEmail) {
+            setUserEmail(nextEmail);
+          }
+        }
+      } catch (err) {
+        console.error("내 정보 조회 에러:", err);
+      }
+
+      try {
+        const report = await getLifetimeReport();
+        if (!cancelled && report) {
+          const studyMins = Number(
+            report.totalStudyMinutes ?? report.studyMinutes ?? 0,
+          );
+          const avgSleepMins = Number(
+            report.avgSleepMinutes ?? report.sleepMinutes ?? 0,
+          );
+          const caffeineTotal = Number(
+            report.totalCaffeineCount ??
+              report.caffeineCount ??
+              report.caffeineIntakeCount ??
+              0,
+          );
+
+          setStats((prev) => ({
+            studyHours:
+              studyMins > 0
+                ? Math.round((studyMins / 60) * 10) / 10
+                : prev.studyHours,
+            sleepHours:
+              avgSleepMins > 0
+                ? Math.round((avgSleepMins / 60) * 10) / 10
+                : prev.sleepHours,
+            caffeineCount:
+              Number.isFinite(caffeineTotal) && caffeineTotal > 0
+                ? caffeineTotal
+                : prev.caffeineCount,
+          }));
+        }
+      } catch (err) {
+        console.error("누적 리포트 조회 에러:", err);
+      }
+    };
+
+    loadMyData();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (draftName.trim()) setUserName(draftName.trim());
-    if (draftSchool.trim()) setSchoolName(draftSchool.trim());
-    setIsEditingProfile(false);
-    showToast("프로필 정보가 저장되었습니다.");
+    const trimmedName = draftName.trim();
+    const trimmedSchool = draftSchool.trim();
+    if (!trimmedName && !trimmedSchool) return;
+
+    setIsSubmitting(true);
+    try {
+      const nextName = trimmedName || userName;
+      const nextSchool = trimmedSchool || schoolName;
+      const updated = await updateMyProfile({
+        name: nextName,
+        school: nextSchool,
+      });
+      const savedName = updated?.name || nextName;
+      const savedSchool = updated?.school || nextSchool;
+      setUserName(savedName);
+      setSchoolName(savedSchool);
+      setDraftName(savedName);
+      setDraftSchool(savedSchool);
+      setIsEditingProfile(false);
+      showToast("프로필 정보가 저장되었습니다.");
+    } catch (err) {
+      console.error("프로필 수정 에러:", err);
+      showToast(
+        err?.message || "프로필 저장에 실패했어요. 다시 시도해 주세요.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const openPwModal = (type) => {
@@ -53,7 +153,7 @@ export default function MyPage({ onNavigate }) {
     setPasswordModal(type);
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     if (!oldPw || !newPw || !confirmPw) {
       setPwError("모든 비밀번호 입력칸을 채워주세요.");
@@ -63,24 +163,58 @@ export default function MyPage({ onNavigate }) {
       setPwError("새 비밀번호와 확인 비밀번호가 일치하지 않습니다.");
       return;
     }
-    const title =
-      passwordModal === "screenLock"
-        ? "화면 잠금 비밀번호가 설정되었습니다."
-        : "비밀번호가 성공적으로 변경되었습니다.";
-    setPasswordModal(null);
-    showToast(title);
+
+    if (passwordModal === "screenLock") {
+      setPasswordModal(null);
+      showToast("화면 잠금 비밀번호가 설정되었습니다.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await changeMyPassword({
+        currentPassword: oldPw,
+        newPassword: newPw,
+      });
+      setPasswordModal(null);
+      showToast("비밀번호가 성공적으로 변경되었습니다.");
+    } catch (err) {
+      console.error("비밀번호 변경 에러:", err);
+      setPwError(
+        err?.message ||
+          "비밀번호 변경에 실패했어요. 현재 비밀번호를 확인해 주세요.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleConfirmAction = () => {
-    if (confirmModal === "logout" || confirmModal === "withdraw") {
+  const handleConfirmAction = async () => {
+    if (confirmModal === "logout") {
       setConfirmModal(null);
       if (onNavigate) onNavigate("login");
       return;
     }
+
+    if (confirmModal === "withdraw") {
+      setIsSubmitting(true);
+      try {
+        await deleteMyAccount();
+        setConfirmModal(null);
+        if (onNavigate) onNavigate("login");
+      } catch (err) {
+        console.error("회원 탈퇴 에러:", err);
+        showToast(err?.message || "회원 탈퇴 처리에 실패했어요.");
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (confirmModal === "reset") {
       setStats({ studyHours: 0, sleepHours: 0, caffeineCount: 0 });
       setConfirmModal(null);
-      showToast("모든 기록 데이터가 초기화되었습니다.");
+      showToast("화면의 기록 통계가 초기화되었습니다.");
     }
   };
 
@@ -149,7 +283,6 @@ export default function MyPage({ onNavigate }) {
           gap: 24px;
         }
 
-        /* 1. 상단 프로필 카드 (모던 SaaS 스타일) */
         .web-card {
           background: #ffffff;
           border: 1px solid #e2e8f0;
@@ -272,7 +405,7 @@ export default function MyPage({ onNavigate }) {
           transition: all 0.15s;
           flex-shrink: 0;
         }
-        .outline-btn:hover {
+        .outline-btn:hover:not(:disabled) {
           background: #f8fafc;
           border-color: #94a3b8;
           color: #0f172a;
@@ -282,11 +415,10 @@ export default function MyPage({ onNavigate }) {
           border-color: #334155;
           color: #e2e8f0;
         }
-        .dark-theme .outline-btn:hover {
+        .dark-theme .outline-btn:hover:not(:disabled) {
           background: #273549;
         }
 
-        /* 2. 3단 KPI 통계 그리드 */
         .kpi-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -374,7 +506,6 @@ export default function MyPage({ onNavigate }) {
           font-weight: 500;
         }
 
-        /* 3. 웹 표준 환경설정 2컬럼 그리드 */
         .settings-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -412,7 +543,6 @@ export default function MyPage({ onNavigate }) {
           color: #94a3b8;
         }
 
-        /* 설정 행 아이템 */
         .setting-row {
           display: flex;
           align-items: center;
@@ -442,7 +572,6 @@ export default function MyPage({ onNavigate }) {
           color: #94a3b8;
         }
 
-        /* 세그먼트 테마 토글 (라이트/다크) */
         .segmented-control {
           display: inline-flex;
           background: #f1f5f9;
@@ -490,7 +619,7 @@ export default function MyPage({ onNavigate }) {
           transition: all 0.15s;
           flex-shrink: 0;
         }
-        .danger-ghost-btn:hover {
+        .danger-ghost-btn:hover:not(:disabled) {
           background: #e11d48;
           color: #ffffff;
           border-color: #e11d48;
@@ -500,12 +629,11 @@ export default function MyPage({ onNavigate }) {
           border-color: rgba(225, 29, 72, 0.35);
           color: #fda4af;
         }
-        .dark-theme .danger-ghost-btn:hover {
+        .dark-theme .danger-ghost-btn:hover:not(:disabled) {
           background: #e11d48;
           color: #ffffff;
         }
 
-        /* 인라인 프로필 수정 폼 */
         .inline-edit-form {
           display: flex;
           flex-wrap: wrap;
@@ -541,11 +669,10 @@ export default function MyPage({ onNavigate }) {
           cursor: pointer;
           transition: background 0.15s;
         }
-        .mint-primary-btn:hover {
+        .mint-primary-btn:hover:not(:disabled) {
           background: #3ab984;
         }
 
-        /* 모달 공통 */
         .modal-backdrop {
           position: fixed;
           inset: 0;
@@ -652,7 +779,6 @@ export default function MyPage({ onNavigate }) {
       <Header activeNav="my" onNavigate={onNavigate} />
 
       <div className="page-container">
-        {/* 1. 상단 프로필 카드 */}
         <section className="web-card profile-card">
           <div className="profile-left">
             <div className="avatar-circle">
@@ -689,12 +815,17 @@ export default function MyPage({ onNavigate }) {
                   placeholder="소속 학교"
                   style={{ width: 250 }}
                 />
-                <button type="submit" className="mint-primary-btn">
-                  저장하기
+                <button
+                  type="submit"
+                  className="mint-primary-btn"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "저장 중..." : "저장하기"}
                 </button>
                 <button
                   type="button"
                   className="outline-btn"
+                  disabled={isSubmitting}
                   onClick={() => setIsEditingProfile(false)}
                 >
                   취소
@@ -739,7 +870,6 @@ export default function MyPage({ onNavigate }) {
           )}
         </section>
 
-        {/* 2. 3단 KPI 통계 그리드 */}
         <section className="kpi-grid">
           <div className="web-card kpi-card">
             <div className="kpi-top">
@@ -843,9 +973,7 @@ export default function MyPage({ onNavigate }) {
           </div>
         </section>
 
-        {/* 3. 웹 표준 환경설정 & 보안/계정 관리 패널 */}
         <section className="settings-grid">
-          {/* 좌측 패널: 화면 테마 및 보안 설정 */}
           <div className="web-card settings-panel">
             <div className="panel-header">
               <h2 className="panel-title">화면 및 보안 설정</h2>
@@ -864,14 +992,18 @@ export default function MyPage({ onNavigate }) {
               <div className="segmented-control">
                 <button
                   type="button"
-                  className={`segment-btn ${themeMode === "light" ? "active" : ""}`}
+                  className={`segment-btn ${
+                    themeMode === "light" ? "active" : ""
+                  }`}
                   onClick={() => setThemeMode("light")}
                 >
                   라이트 모드
                 </button>
                 <button
                   type="button"
-                  className={`segment-btn ${themeMode === "dark" ? "active" : ""}`}
+                  className={`segment-btn ${
+                    themeMode === "dark" ? "active" : ""
+                  }`}
                   onClick={() => setThemeMode("dark")}
                 >
                   다크모드
@@ -914,7 +1046,6 @@ export default function MyPage({ onNavigate }) {
             </div>
           </div>
 
-          {/* 우측 패널: 계정 세션 및 데이터 관리 */}
           <div className="web-card settings-panel">
             <div className="panel-header">
               <h2 className="panel-title">계정 및 데이터 관리</h2>
@@ -974,7 +1105,6 @@ export default function MyPage({ onNavigate }) {
         </section>
       </div>
 
-      {/* 확인 알림 모달 (회원 탈퇴 / 로그아웃 / 기록 초기화) */}
       {confirmModal && (
         <div className="modal-backdrop" onClick={() => setConfirmModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -984,6 +1114,7 @@ export default function MyPage({ onNavigate }) {
               <button
                 type="button"
                 className="outline-btn"
+                disabled={isSubmitting}
                 onClick={() => setConfirmModal(null)}
               >
                 취소
@@ -991,6 +1122,7 @@ export default function MyPage({ onNavigate }) {
               <button
                 type="button"
                 className="danger-ghost-btn"
+                disabled={isSubmitting}
                 style={{
                   background: "#e11d48",
                   color: "#ffffff",
@@ -998,14 +1130,15 @@ export default function MyPage({ onNavigate }) {
                 }}
                 onClick={handleConfirmAction}
               >
-                {CONFIRM_INFO[confirmModal].confirmLabel}
+                {isSubmitting
+                  ? "처리 중..."
+                  : CONFIRM_INFO[confirmModal].confirmLabel}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 화면 비밀 번호 설정 / 비밀번호 재설정 모달 */}
       {passwordModal && (
         <div className="modal-backdrop" onClick={() => setPasswordModal(null)}>
           <form
@@ -1070,12 +1203,17 @@ export default function MyPage({ onNavigate }) {
               <button
                 type="button"
                 className="outline-btn"
+                disabled={isSubmitting}
                 onClick={() => setPasswordModal(null)}
               >
                 취소
               </button>
-              <button type="submit" className="mint-primary-btn">
-                완료
+              <button
+                type="submit"
+                className="mint-primary-btn"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "처리 중..." : "완료"}
               </button>
             </div>
           </form>

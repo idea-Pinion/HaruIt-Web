@@ -1,10 +1,55 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Header from "./Header";
+import { getHomeMessage, getDailySummary } from "./api/home";
+import {
+  getConditionRecords,
+  createConditionRecord,
+  updateConditionRecord,
+  deleteConditionRecord,
+} from "./api/condition";
+
+function formatLocalDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getMondayOfWeek(dateObj) {
+  const day = dateObj.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  return new Date(
+    dateObj.getFullYear(),
+    dateObj.getMonth(),
+    dateObj.getDate() + diffToMonday,
+  );
+}
+
+function scoreToMood(score) {
+  if (typeof score !== "number") return null;
+  const normalized = score <= 5 ? score * 20 : score;
+  if (normalized < 35) return "bad";
+  if (normalized < 75) return "normal";
+  return "good";
+}
+
+function moodToApiScore(mood) {
+  if (mood === "bad") return 1;
+  if (mood === "normal") return 3;
+  if (mood === "good") return 5;
+  return 3;
+}
 
 export default function MainPage({ onNavigate }) {
-  const [currentMonth, setCurrentMonth] = useState(10);
+  const now = new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth() + 1;
+  const todayDate = now.getDate();
+  const todayStr = formatLocalDate(now);
+
+  const [currentMonth, setCurrentMonth] = useState(todayMonth);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeDay, setActiveDay] = useState(12);
+  const [activeDay, setActiveDay] = useState(todayDate);
 
   // 타이머 / 시계 상태
   const [totalSeconds, setTotalSeconds] = useState(2 * 3600 + 11 * 60 + 32);
@@ -18,20 +63,11 @@ export default function MainPage({ onNavigate }) {
   const [aiCheerText, setAiCheerText] = useState(
     "오늘도 차근차근 기록을 채워가고 있네요! 작은 루틴이 모여 단단한 내일을 만듭니다.",
   );
+  const [isAiGenerated, setIsAiGenerated] = useState(true);
 
-  const [moodData, setMoodData] = useState({
-    "10-1": { mood: "good", memo: "10월의 산뜻한 첫날! 계획 세우기" },
-    "10-2": { mood: "normal", memo: "무난하게 보낸 금요일 오후" },
-    "10-3": { mood: "normal", memo: "주말 휴식 및 독서" },
-    "10-4": { mood: "good", memo: "한강 공원 산책하고 기분 최고" },
-    "10-5": { mood: "good", memo: "프로젝트 집중 잘 된 월요일" },
-    "10-6": { mood: "normal", memo: "평범하지만 안정적인 하루" },
-    "10-7": { mood: "bad", memo: "수면 부족으로 조금 피곤했던 날" },
-    "10-8": { mood: "good", memo: "일찍 자고 컨디션 회복 완료!" },
-    "10-9": { mood: "normal", memo: "금요일 저녁 맛있는 식사" },
-    "10-10": { mood: "good", memo: "친구들과 즐거운 주말 나들이" },
-    "10-11": { mood: "good", memo: "알차게 보낸 일요일 마무리" },
-  });
+  const [moodData, setMoodData] = useState({});
+  const [recordIdMap, setRecordIdMap] = useState({});
+  const [isSavingMood, setIsSavingMood] = useState(false);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -41,12 +77,100 @@ export default function MainPage({ onNavigate }) {
     return () => clearInterval(timer);
   }, [isRunning]);
 
+  // 홈 메시지 & 오늘 일별 요약 조회
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadHomeData = async () => {
+      try {
+        const msgRes = await getHomeMessage();
+        if (!cancelled && msgRes?.message) {
+          setAiCheerText(msgRes.message);
+          if (typeof msgRes.aiGenerated === "boolean") {
+            setIsAiGenerated(msgRes.aiGenerated);
+          }
+        }
+      } catch (err) {
+        console.error("홈 메시지 조회 에러:", err);
+      }
+
+      try {
+        const dailyRes = await getDailySummary(todayStr);
+        if (!cancelled && dailyRes?.summary) {
+          const studyMinutes = Number(dailyRes.summary.studyMinutes);
+          if (Number.isFinite(studyMinutes) && studyMinutes > 0) {
+            setTotalSeconds(Math.round(studyMinutes * 60));
+          }
+        }
+      } catch (err) {
+        console.error("일별 요약 조회 에러:", err);
+      }
+    };
+
+    loadHomeData();
+    return () => {
+      cancelled = true;
+    };
+  }, [todayStr]);
+
+  // 현재 월의 주간 컨디션 기록 조회
+  const loadMonthConditions = useCallback(async (year, month) => {
+    const firstOfMonth = new Date(year, month - 1, 1);
+    const lastOfMonth = new Date(year, month, 0);
+    const weekStarts = [];
+
+    const cursor = getMondayOfWeek(firstOfMonth);
+    while (cursor <= lastOfMonth) {
+      weekStarts.push(formatLocalDate(cursor));
+      cursor.setDate(cursor.getDate() + 7);
+    }
+
+    try {
+      const results = await Promise.all(
+        weekStarts.map((ws) => getConditionRecords(ws).catch(() => [])),
+      );
+
+      const nextMood = {};
+      const nextIds = {};
+
+      results.forEach((list) => {
+        if (!Array.isArray(list)) return;
+        list.forEach((item) => {
+          if (!item?.recordDate) return;
+          const [y, m, d] = item.recordDate.split("-").map(Number);
+          if (y === year && m === month) {
+            const key = `${m}-${d}`;
+            const mood = scoreToMood(item.score);
+            if (mood || item.memo) {
+              nextMood[key] = {
+                mood: mood || "normal",
+                memo: item.memo || "",
+              };
+            }
+            if (item.recordId != null) {
+              nextIds[key] = item.recordId;
+            }
+          }
+        });
+      });
+
+      setMoodData(nextMood);
+      setRecordIdMap(nextIds);
+    } catch (err) {
+      console.error("월간 컨디션 조회 에러:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMonthConditions(todayYear, currentMonth);
+  }, [todayYear, currentMonth, loadMonthConditions]);
+
   const h = Math.floor(totalSeconds / 3600) % 24;
   const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;
 
-  const firstDay = new Date(2026, currentMonth - 1, 1).getDay();
-  const lastDate = new Date(2026, currentMonth, 0).getDate();
+  const firstDay = new Date(todayYear, currentMonth - 1, 1).getDay();
+  const lastDate = new Date(todayYear, currentMonth, 0).getDate();
   const totalCells = firstDay + lastDate > 35 ? 42 : 35;
   const cells = Array.from({ length: totalCells }, (_, i) => i - firstDay + 1);
 
@@ -57,25 +181,68 @@ export default function MainPage({ onNavigate }) {
     setRecordModalOpen(true);
   };
 
-  const handleSaveMood = (moodType) => {
+  const handleSaveMood = async (moodType) => {
     const key = `${currentMonth}-${activeDay}`;
-    if (!moodType && !memoInput.trim()) {
-      const copy = { ...moodData };
-      delete copy[key];
-      setMoodData(copy);
-    } else {
-      setMoodData((prev) => ({
-        ...prev,
-        [key]: { mood: moodType, memo: memoInput.trim() },
-      }));
+    const recordDate = `${todayYear}-${String(currentMonth).padStart(
+      2,
+      "0",
+    )}-${String(activeDay).padStart(2, "0")}`;
+    const existingId = recordIdMap[key];
+    const trimmedMemo = memoInput.trim();
+
+    setIsSavingMood(true);
+    try {
+      if (!moodType && !trimmedMemo) {
+        if (existingId != null) {
+          await deleteConditionRecord(existingId);
+        }
+        setMoodData((prev) => {
+          const copy = { ...prev };
+          delete copy[key];
+          return copy;
+        });
+        setRecordIdMap((prev) => {
+          const copy = { ...prev };
+          delete copy[key];
+          return copy;
+        });
+      } else {
+        const payload = {
+          recordDate,
+          score: moodToApiScore(moodType || "normal"),
+          memo: trimmedMemo,
+        };
+
+        if (existingId != null) {
+          const updated = await updateConditionRecord(existingId, payload);
+          if (updated?.recordId != null) {
+            setRecordIdMap((prev) => ({ ...prev, [key]: updated.recordId }));
+          }
+        } else {
+          const created = await createConditionRecord(payload);
+          if (created?.recordId != null) {
+            setRecordIdMap((prev) => ({ ...prev, [key]: created.recordId }));
+          }
+        }
+
+        setMoodData((prev) => ({
+          ...prev,
+          [key]: { mood: moodType || "normal", memo: trimmedMemo },
+        }));
+      }
+    } catch (err) {
+      console.error("컨디션 저장/삭제 에러:", err);
+    } finally {
+      setIsSavingMood(false);
+      setRecordModalOpen(false);
     }
-    setRecordModalOpen(false);
   };
 
   const handleSaveCheer = (e) => {
     e.preventDefault();
     if (cheerInput.trim()) {
       setAiCheerText(cheerInput.trim());
+      setIsAiGenerated(false);
     }
     setCheerInput("");
     setCheerModalOpen(false);
@@ -124,7 +291,6 @@ export default function MainPage({ onNavigate }) {
           flex-direction: column;
         }
 
-        /* 상단 서브 대시보드 요약 바 */
         .page-container {
           width: 100%;
           max-width: 1320px;
@@ -141,7 +307,6 @@ export default function MainPage({ onNavigate }) {
           margin-bottom: 24px;
         }
 
-        /* 좌측 끝 라인 정렬 */
         .title-area {
           display: flex;
           flex-direction: column;
@@ -167,7 +332,6 @@ export default function MainPage({ onNavigate }) {
           text-align: left;
         }
 
-        /* 좋음·보통·나쁨 모두 함께 표시되는 KPI 바 */
         .kpi-row {
           display: flex;
           align-items: center;
@@ -198,7 +362,6 @@ export default function MainPage({ onNavigate }) {
           gap: 6px;
         }
 
-        /* 메인 2컬럼 그리드 */
         .content-grid {
           display: grid;
           grid-template-columns: minmax(0, 1fr) 340px;
@@ -206,7 +369,6 @@ export default function MainPage({ onNavigate }) {
           align-items: start;
         }
 
-        /* 좌측 모던 웹 캘린더 */
         .calendar-box {
           background: #ffffff;
           border: 1px solid #e2e8f0;
@@ -316,7 +478,6 @@ export default function MainPage({ onNavigate }) {
           display: inline-block;
         }
 
-        /* 표 형태 에디토리얼 캘린더 그리드 */
         .week-header {
           display: grid;
           grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -443,7 +604,6 @@ export default function MainPage({ onNavigate }) {
           box-shadow: 0 2px 6px rgba(78, 203, 150, 0.35);
         }
 
-        /* 우측 사이드 위젯 */
         .side-col {
           display: flex;
           flex-direction: column;
@@ -480,7 +640,6 @@ export default function MainPage({ onNavigate }) {
           border-radius: 6px;
         }
 
-        /* 아날로그 + 디지털 시계 위젯 */
         .clock-stage {
           background: linear-gradient(180deg, #f0fdf7 0%, #e6f9f0 100%);
           border: 1px solid #d1fae5;
@@ -615,7 +774,6 @@ export default function MainPage({ onNavigate }) {
           background: #3ab984;
         }
 
-        /* 모달 */
         .modal-backdrop {
           position: fixed;
           inset: 0;
@@ -660,7 +818,7 @@ export default function MainPage({ onNavigate }) {
           cursor: pointer;
           transition: all 0.15s;
         }
-        .mood-card-btn:hover {
+        .mood-card-btn:hover:not(:disabled) {
           border-color: #4ecb96;
           background: #f0fdf7;
         }
@@ -699,7 +857,7 @@ export default function MainPage({ onNavigate }) {
           cursor: pointer;
           transition: color 0.15s ease, background-color 0.15s ease;
         }
-        .delete-record-btn:hover {
+        .delete-record-btn:hover:not(:disabled) {
           color: #e11d48;
           background-color: #fff1f2;
         }
@@ -730,10 +888,8 @@ export default function MainPage({ onNavigate }) {
         }
       `}</style>
 
-      {/* 상단 고정 GNB (기록 / 리포트 드롭다운 & 페이지 이동 지원) */}
       <Header activeNav="record" onNavigate={onNavigate} />
 
-      {/* 메인 대시보드 본문 */}
       <div className="page-container">
         <div className="welcome-strip">
           <div className="title-area">
@@ -792,7 +948,6 @@ export default function MainPage({ onNavigate }) {
         </div>
 
         <div className="content-grid">
-          {/* 좌측 에디토리얼 캘린더 */}
           <section className="calendar-box">
             <div className="cal-toolbar">
               <div className="cal-controls">
@@ -807,7 +962,9 @@ export default function MainPage({ onNavigate }) {
                   className="month-trigger"
                   onClick={() => setMenuOpen(!menuOpen)}
                 >
-                  <span>2026년 {currentMonth}월</span>
+                  <span>
+                    {todayYear}년 {currentMonth}월
+                  </span>
                   <span style={{ fontSize: 12, color: "#64748b" }}>▾</span>
                 </button>
                 <button
@@ -921,9 +1078,7 @@ export default function MainPage({ onNavigate }) {
             </div>
           </section>
 
-          {/* 우측 위젯 컬럼 */}
           <aside className="side-col">
-            {/* 시계 & 집중 타이머 위젯 */}
             <div className="widget-card">
               <div className="widget-header">
                 <span className="widget-title">오늘의 집중 시간</span>
@@ -1007,11 +1162,12 @@ export default function MainPage({ onNavigate }) {
               </div>
             </div>
 
-            {/* AI 응원함 카드 */}
             <div className="widget-card">
               <div className="widget-header">
                 <span className="widget-title">AI 응원함</span>
-                <span className="live-badge">DAILY</span>
+                <span className="live-badge">
+                  {isAiGenerated ? "AI" : "DAILY"}
+                </span>
               </div>
 
               <div className="ai-message-bubble">{aiCheerText}</div>
@@ -1027,7 +1183,6 @@ export default function MainPage({ onNavigate }) {
         </div>
       </div>
 
-      {/* 기분 및 한 줄 회고 기록 모달 */}
       {recordModalOpen && (
         <div
           className="modal-backdrop"
@@ -1054,6 +1209,7 @@ export default function MainPage({ onNavigate }) {
                   key={key}
                   type="button"
                   className="mood-card-btn"
+                  disabled={isSavingMood}
                   onClick={() => handleSaveMood(key)}
                 >
                   <span
@@ -1073,6 +1229,7 @@ export default function MainPage({ onNavigate }) {
               <button
                 type="button"
                 className="delete-record-btn"
+                disabled={isSavingMood}
                 onClick={() => {
                   setMemoInput("");
                   handleSaveMood(null);
@@ -1092,7 +1249,6 @@ export default function MainPage({ onNavigate }) {
         </div>
       )}
 
-      {/* 오늘의 응원 적기 모달 */}
       {cheerModalOpen && (
         <div
           className="modal-backdrop"
@@ -1107,41 +1263,26 @@ export default function MainPage({ onNavigate }) {
               나에게 보내는 오늘의 응원
             </h3>
             <p style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>
-              스스로에게 격려의 한마디를 남겨보세요.
+              오늘 하루를 버텨낸 나에게 짧은 메시지를 남겨보세요.
             </p>
 
             <textarea
               className="memo-field"
-              placeholder="예: 오늘도 목표한 만큼 꾸준히 해낸 나 자신 칭찬해!"
+              placeholder="예: 오늘도 끝까지 해낸 나, 정말 수고했어!"
               value={cheerInput}
               onChange={(e) => setCheerInput(e.target.value)}
             />
 
-            <div
-              className="modal-footer-actions"
-              style={{ marginTop: 14, justifyContent: "flex-end", gap: 8 }}
-            >
+            <div className="modal-footer-actions" style={{ marginTop: 14 }}>
               <button
                 type="button"
-                className="close-teal-btn"
+                className="delete-record-btn"
                 onClick={() => setCheerModalOpen(false)}
               >
-                닫기
+                취소
               </button>
-              <button
-                type="submit"
-                style={{
-                  border: "none",
-                  background: "#4ecb96",
-                  color: "#ffffff",
-                  padding: "8px 18px",
-                  borderRadius: 9,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                등록하기
+              <button type="submit" className="close-teal-btn">
+                저장하기
               </button>
             </div>
           </form>

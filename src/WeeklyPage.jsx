@@ -1,28 +1,56 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Header from "./Header";
-
-const WEEKLY_DATASETS = {
-  "2026-10-1": {
-    label: "2026년 10월 1주차",
-    study: [42, 50, 22, 60, 88, 62, 44],
-    sleep: [45, 52, 24, 58, 86, 65, 48],
-    avgStudy: "5.3시간",
-    avgSleep: "7시간 35분",
-    aiComment:
-      "사용자 1님, 이번 주도 정말 수고 많으셨어요.\n수요일에 잠시 컨디션이 떨어졌지만 목요일과 금요일에 수면 리듬을 회복하면서 학습 집중도까지 크게 반등한 점이 인상적입니다.\n주말에도 지금처럼 일정한 기상 시간만 유지해 주시면 다음 주도 안정적인 페이스를 이어갈 수 있어요!",
-  },
-  "2026-9-4": {
-    label: "2026년 9월 4주차",
-    study: [55, 62, 58, 70, 74, 48, 40],
-    sleep: [60, 68, 64, 72, 70, 80, 75],
-    avgStudy: "5.8시간",
-    avgSleep: "7시간 50분",
-    aiComment:
-      "사용자 1님, 9월 마지막 주는 주중 내내 기복 없이 꾸준한 학습과 수면 밸런스를 유지하셨습니다.\n특히 주중 평균 수면 시간이 7시간 50분으로 안정적이어서 학습 효율이 높게 유지되었습니다. 스스로의 템포를 믿고 다음 주 목표도 차근차근 채워가 보세요!",
-  },
-};
+import { getWeeklyReport, getWeeklyReportComment } from "./api/report";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// 날짜 객체를 YYYY-MM-DD로 변환
+function formatLocalDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// 연/월/주차로 해당 주의 월요일(YYYY-MM-DD) 계산
+function getWeekStartFromSelection(year, month, week) {
+  const y = Number(year);
+  const m = Number(month);
+  const w = Number(week);
+  // 해당 월의 1일 기준으로 (week - 1)주 이동한 날짜의 월요일 찾기
+  const target = new Date(y, m - 1, 1 + (w - 1) * 7);
+  const day = target.getDay(); // 0(일) ~ 6(토)
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  target.setDate(target.getDate() + diffToMonday);
+  return formatLocalDate(target);
+}
+
+// 이번 주 월요일(YYYY-MM-DD) 계산
+function getCurrentWeekStart() {
+  const now = new Date();
+  const day = now.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + diffToMonday,
+  );
+  return formatLocalDate(monday);
+}
+
+function formatSleepAvg(totalMinutes) {
+  if (!totalMinutes) return "0시간 0분";
+  const avgMins = Math.round(totalMinutes / 7);
+  const h = Math.floor(avgMins / 60);
+  const m = avgMins % 60;
+  return `${h}시간 ${m}분`;
+}
+
+function formatStudyAvg(totalMinutes) {
+  if (!totalMinutes) return "0.0시간";
+  const avgHours = totalMinutes / 7 / 60;
+  return `${avgHours.toFixed(1)}시간`;
+}
 
 function SmoothAreaChart({
   title,
@@ -30,6 +58,8 @@ function SmoothAreaChart({
   data,
   strokeColor = "#4ecb96",
   fillId,
+  maxVal = 12,
+  unit = "h",
 }) {
   const width = 520;
   const height = 210;
@@ -40,9 +70,12 @@ function SmoothAreaChart({
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
-  const points = data.map((val, idx) => {
-    const x = padLeft + (idx / (data.length - 1)) * plotW;
-    const y = padTop + plotH - (val / 90) * plotH;
+  const safeData = data && data.length === 7 ? data : [0, 0, 0, 0, 0, 0, 0];
+  const dynamicMax = Math.max(maxVal, ...safeData, 1);
+
+  const points = safeData.map((val, idx) => {
+    const x = padLeft + (idx / (safeData.length - 1)) * plotW;
+    const y = padTop + plotH - (val / dynamicMax) * plotH;
     return { x, y, val };
   });
 
@@ -60,6 +93,10 @@ function SmoothAreaChart({
 
   const linePath = buildSmoothPath(points);
   const areaPath = `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`;
+
+  const ticks = [0, dynamicMax / 3, (dynamicMax * 2) / 3, dynamicMax].map((t) =>
+    Math.round(t),
+  );
 
   return (
     <section className="board-card">
@@ -80,10 +117,10 @@ function SmoothAreaChart({
             </linearGradient>
           </defs>
 
-          {[0, 30, 60, 90].map((tick) => {
-            const y = padTop + plotH - (tick / 90) * plotH;
+          {ticks.map((tick, idx) => {
+            const y = padTop + plotH - (tick / dynamicMax) * plotH;
             return (
-              <g key={tick}>
+              <g key={`${tick}-${idx}`}>
                 <line
                   x1={padLeft}
                   y1={y}
@@ -100,6 +137,7 @@ function SmoothAreaChart({
                   textAnchor="end"
                 >
                   {tick}
+                  {unit}
                 </text>
               </g>
             );
@@ -144,20 +182,80 @@ function SmoothAreaChart({
 
 export default function WeeklyPage({ onNavigate }) {
   const [year, setYear] = useState("2026");
-  const [month, setMonth] = useState("10");
-  const [week, setWeek] = useState("1");
-  const [activeKey, setActiveKey] = useState("2026-10-1");
+  const [month, setMonth] = useState("12");
+  const [week, setWeek] = useState("4");
 
-  const currentData =
-    WEEKLY_DATASETS[activeKey] || WEEKLY_DATASETS["2026-10-1"];
+  const [isLoading, setIsLoading] = useState(false);
+  const [label, setLabel] = useState("이번 주 리포트");
+  const [studyHours, setStudyHours] = useState([0, 0, 0, 0, 0, 0, 0]);
+  const [sleepHours, setSleepHours] = useState([0, 0, 0, 0, 0, 0, 0]);
+  const [avgStudy, setAvgStudy] = useState("0.0시간");
+  const [avgSleep, setAvgSleep] = useState("0시간 0분");
+  const [aiComment, setAiComment] = useState(
+    "주간 AI 분석 코멘트를 불러오는 중입니다...",
+  );
+
+  const fetchWeeklyData = async (weekStart) => {
+    setIsLoading(true);
+    try {
+      const [reportRes, commentRes] = await Promise.all([
+        getWeeklyReport(weekStart),
+        getWeeklyReportComment(weekStart).catch(() => null),
+      ]);
+
+      if (reportRes) {
+        setLabel(`${reportRes.weekStart} ~ ${reportRes.weekEnd}`);
+
+        const daysArr = Array.isArray(reportRes.days) ? reportRes.days : [];
+        const sStudy = Array(7).fill(0);
+        const sSleep = Array(7).fill(0);
+
+        let sumStudyMins = 0;
+        let sumSleepMins = 0;
+
+        daysArr.forEach((d, idx) => {
+          if (idx < 7) {
+            const st = d.studyMinutes || 0;
+            const sl = d.sleepMinutes || 0;
+            sumStudyMins += st;
+            sumSleepMins += sl;
+            sStudy[idx] = Number((st / 60).toFixed(1));
+            sSleep[idx] = Number((sl / 60).toFixed(1));
+          }
+        });
+
+        setStudyHours(sStudy);
+        setSleepHours(sSleep);
+        setAvgStudy(
+          formatStudyAvg(reportRes.summary?.studyMinutes || sumStudyMins),
+        );
+        setAvgSleep(
+          formatSleepAvg(reportRes.summary?.sleepMinutes || sumSleepMins),
+        );
+      }
+
+      if (commentRes && commentRes.comment) {
+        setAiComment(commentRes.comment);
+      } else {
+        setAiComment(
+          "아직 해당 주차에 생성된 AI 분석 코멘트가 없습니다. 수면·공부·카페인 기록이 쌓이면 자동으로 분석해 드려요!",
+        );
+      }
+    } catch (err) {
+      console.error("주간 리포트 조회 에러:", err);
+      setAiComment("주간 리포트 데이터를 불러오지 못했어요.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchWeeklyData(getCurrentWeekStart());
+  }, []);
 
   const handleSearch = () => {
-    const key = `${year}-${month}-${week}`;
-    if (WEEKLY_DATASETS[key]) {
-      setActiveKey(key);
-    } else {
-      setActiveKey("2026-9-4");
-    }
+    const selectedWeekStart = getWeekStartFromSelection(year, month, week);
+    fetchWeeklyData(selectedWeekStart);
   };
 
   return (
@@ -169,9 +267,9 @@ export default function WeeklyPage({ onNavigate }) {
         .app-root { width: 100%; min-height: 100vh; display: flex; flex-direction: column; }
 
         .page-container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
-        .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
-        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; }
-        .page-subtitle { font-size: 14px; color: #64748b; margin-top: 4px; }
+        .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; text-align: left; }
+        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; }
+        .page-subtitle { font-size: 14px; color: #64748b; margin-top: 4px; text-align: left; }
         .kpi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
         .kpi-chip {
           background: #ffffff; border: 1px solid #e2e8f0; padding: 8px 14px; border-radius: 12px;
@@ -219,7 +317,7 @@ export default function WeeklyPage({ onNavigate }) {
           display: flex; align-items: center; justify-content: space-between;
           padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid #f1f5f9;
         }
-        .board-title { font-size: 17px; font-weight: 800; color: #0f172a; }
+        .board-title { font-size: 17px; font-weight: 800; color: #0f172a; text-align: left; }
         .board-badge { font-size: 12.5px; font-weight: 700; color: #059669; background: #ecfdf5; padding: 4px 11px; border-radius: 99px; }
         .chart-box { background: #fafcfb; border: 1px solid #f1f5f9; border-radius: 14px; padding: 14px; }
 
@@ -228,14 +326,15 @@ export default function WeeklyPage({ onNavigate }) {
           border: 1px solid #bbf7d0;
           border-radius: 20px;
           padding: 24px 28px;
+          text-align: left;
         }
         .ai-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
         .ai-icon {
           width: 34px; height: 34px; border-radius: 10px; background: #4ecb96; color: #ffffff;
           display: flex; align-items: center; justify-content: center;
         }
-        .ai-title { font-size: 16.5px; font-weight: 800; color: #065f46; }
-        .ai-body { font-size: 14.5px; color: #1e293b; line-height: 1.75; white-space: pre-line; }
+        .ai-title { font-size: 16.5px; font-weight: 800; color: #065f46; text-align: left; }
+        .ai-body { font-size: 14.5px; color: #1e293b; line-height: 1.75; white-space: pre-line; text-align: left; }
 
         @media (max-width: 960px) {
           .filter-toolbar, .charts-grid-2 { grid-template-columns: 1fr; }
@@ -247,7 +346,7 @@ export default function WeeklyPage({ onNavigate }) {
 
       <div className="page-container">
         <div className="welcome-strip">
-          <div>
+          <div style={{ textAlign: "left" }}>
             <h1 className="page-title">주간 컨디션 리포트를 확인해 보세요</h1>
             <p className="page-subtitle">
               주차별 학습 및 수면 컨디션 변화 추이와 AI 맞춤 분석 피드백을
@@ -258,14 +357,14 @@ export default function WeeklyPage({ onNavigate }) {
           <div className="kpi-row">
             <div className="kpi-chip">
               <span>조회 주차</span>
-              <strong>{currentData.label}</strong>
+              <strong>{label}</strong>
             </div>
             <div className="kpi-chip">
               <span>평균 학습</span>
-              <strong>{currentData.avgStudy}</strong>
+              <strong>{avgStudy}</strong>
               <span style={{ color: "#e2e8f0" }}>|</span>
               <span>평균 수면</span>
-              <strong>{currentData.avgSleep}</strong>
+              <strong>{avgSleep}</strong>
             </div>
           </div>
         </div>
@@ -297,7 +396,7 @@ export default function WeeklyPage({ onNavigate }) {
               value={week}
               onChange={(e) => setWeek(e.target.value)}
             >
-              {[1, 2, 3, 4].map((w) => (
+              {[1, 2, 3, 4, 5].map((w) => (
                 <option key={w} value={String(w)}>
                   {w}주차
                 </option>
@@ -306,6 +405,7 @@ export default function WeeklyPage({ onNavigate }) {
             <button
               type="button"
               onClick={handleSearch}
+              disabled={isLoading}
               style={{
                 height: 38,
                 padding: "0 16px",
@@ -315,11 +415,12 @@ export default function WeeklyPage({ onNavigate }) {
                 color: "#fff",
                 fontWeight: 700,
                 fontSize: 13.5,
-                cursor: "pointer",
+                cursor: isLoading ? "not-allowed" : "pointer",
+                opacity: isLoading ? 0.6 : 1,
                 marginLeft: "auto",
               }}
             >
-              적용
+              {isLoading ? "조회 중..." : "적용"}
             </button>
           </div>
 
@@ -348,17 +449,21 @@ export default function WeeklyPage({ onNavigate }) {
         <div className="charts-grid-2">
           <SmoothAreaChart
             title="학습 컨디션 차트"
-            badge={`주간 평균 ${currentData.avgStudy}`}
-            data={currentData.study}
+            badge={`주간 평균 ${avgStudy}`}
+            data={studyHours}
             strokeColor="#4ecb96"
             fillId="studyGrad"
+            maxVal={9}
+            unit="h"
           />
           <SmoothAreaChart
             title="수면 컨디션 차트"
-            badge={`주간 평균 ${currentData.avgSleep}`}
-            data={currentData.sleep}
+            badge={`주간 평균 ${avgSleep}`}
+            data={sleepHours}
             strokeColor="#2eb880"
             fillId="sleepGrad"
+            maxVal={12}
+            unit="h"
           />
         </div>
 
@@ -382,7 +487,7 @@ export default function WeeklyPage({ onNavigate }) {
             </div>
             <h3 className="ai-title">AI 분석 코멘트</h3>
           </div>
-          <p className="ai-body">{currentData.aiComment}</p>
+          <p className="ai-body">{aiComment}</p>
         </section>
       </div>
     </div>

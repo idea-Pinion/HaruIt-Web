@@ -17,7 +17,6 @@ const DROPDOWN_MENUS = {
     title: "리포트",
     items: [
       { label: "주간 리포트", sub: "Weekly Reports", target: "weekly" },
-      { label: "월간 리포트", sub: "Monthly Reports", target: "main" },
       { label: "과거 기록 조회 리포트", sub: "Past Records", target: "last" },
     ],
   },
@@ -131,7 +130,7 @@ export default function Header({ activeNav = "record", onNavigate }) {
           border-radius: 2px 2px 0 0;
         }
 
-        /* 첨부 이미지와 동일한 화이트 카드형 드롭다운 */
+        /* 화이트 카드형 드롭다운 */
         .gnb-dropdown-card {
           position: absolute;
           top: calc(100% + 8px);
@@ -377,6 +376,7 @@ export default function Header({ activeNav = "record", onNavigate }) {
         </nav>
 
         <button
+          type="button"
           className="gnb-my-pill"
           style={
             activeNav === "my"
