@@ -107,16 +107,6 @@ export default function SleepPage({ onNavigate }) {
     const [bh, bm] = bedTime.split(":").map(Number);
     const [wh, wm] = wakeTime.split(":").map(Number);
 
-    // 기상 시간은 오늘 날짜 기준으로 설정
-    const wakeDate = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      wh,
-      wm,
-      0,
-    );
-    // 취침 시간은 오늘 날짜 기준으로 설정하되, 기상 시간보다 늦으면 어제로 설정
     const bedDate = new Date(
       now.getFullYear(),
       now.getMonth(),
@@ -124,9 +114,21 @@ export default function SleepPage({ onNavigate }) {
       bh,
       bm,
       0,
+      0,
     );
-    if (bedDate >= wakeDate) {
-      bedDate.setDate(bedDate.getDate() - 1);
+    const wakeDate = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      wh,
+      wm,
+      0,
+      0,
+    );
+
+    // 기상 시간이 취침 시간 이하이면 다음 날 아침으로 처리
+    if (wakeDate <= bedDate) {
+      wakeDate.setDate(wakeDate.getDate() + 1);
     }
 
     setIsLoading(true);
@@ -138,7 +140,15 @@ export default function SleepPage({ onNavigate }) {
       setNote("");
       await fetchRecords();
     } catch (err) {
-      alert("수면 기록 저장에 실패했어요. 콘솔 에러를 확인해 주세요.");
+      const isOverlap =
+        err?.status === 409 ||
+        err?.data?.code === "R004" ||
+        String(err?.message || "").includes("409");
+      alert(
+        isOverlap
+          ? "이미 겹치는 수면 기록이 있어요. 다른 시간대로 기록해 주세요."
+          : "수면 기록 저장에 실패했어요. 콘솔 에러를 확인해 주세요.",
+      );
       console.error("수면 저장 에러:", err);
     } finally {
       setIsLoading(false);
@@ -181,7 +191,7 @@ export default function SleepPage({ onNavigate }) {
           overflow-y: scroll;
         }
 
-        * {
+        *, *::before, *::after {
           box-sizing: border-box;
           margin: 0;
           padding: 0;
