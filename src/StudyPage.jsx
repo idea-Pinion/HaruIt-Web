@@ -9,7 +9,8 @@ import {
 const SUBJECT_TAGS = [
   {
     id: "dev",
-    label: "프론트엔드·개발",
+    label: "개발",
+    aliases: ["프론트엔드·개발"], // 이전 이름으로 저장된 기록도 이 과목으로 표시
     color: "#10b981",
     bg: "#ecfdf5",
     text: "#047857",
@@ -23,7 +24,8 @@ const SUBJECT_TAGS = [
   },
   {
     id: "lang",
-    label: "어학·영어",
+    label: "자격증",
+    aliases: ["어학·영어"], // 이전 이름으로 저장된 기록도 이 과목으로 표시
     color: "#8b5cf6",
     bg: "#f5f3ff",
     text: "#5b21b6",
@@ -36,6 +38,18 @@ const SUBJECT_TAGS = [
     text: "#b45309",
   },
 ];
+
+// 저장된 과목 문자열("자격증" 또는 "자격증 - 메모")에서 과목을 찾는다. 예전 이름(aliases)도 인정
+function findSubjectTag(subjectText) {
+  const text = String(subjectText || "");
+  return (
+    SUBJECT_TAGS.find((t) =>
+      [t.label, ...(t.aliases || []), t.id].some(
+        (name) => text === name || text.startsWith(`${name} - `),
+      ),
+    ) || SUBJECT_TAGS[0]
+  );
+}
 
 const DAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -132,10 +146,7 @@ export default function StudyPage({ onNavigate }) {
       const data = await getStudyRecords(weekStart);
 
       const mapped = data.map((rec) => {
-        const matchedTag =
-          SUBJECT_TAGS.find(
-            (t) => t.label === rec.subject || t.id === rec.subject,
-          ) || SUBJECT_TAGS[0];
+        const matchedTag = findSubjectTag(rec.subject);
         return {
           id: rec.recordId,
           studyDate: rec.studyDate,
@@ -276,12 +287,13 @@ export default function StudyPage({ onNavigate }) {
           color: #0f172a;
           letter-spacing: -0.5px;
           text-align: left;
+          margin: 0;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
-          margin-top: 4px;
+          margin-top: 6px;
           text-align: left;
         }
 
