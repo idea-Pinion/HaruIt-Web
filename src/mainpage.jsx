@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Header from "./Header";
 import { getHomeMessage, getDailySummary } from "./api/home";
 import {
@@ -7,6 +7,10 @@ import {
   updateConditionRecord,
   deleteConditionRecord,
 } from "./api/condition";
+
+const TIMER_STORAGE_KEY = "haruit_main_timer_v1";
+const RECORDS_RESET_KEY = "haruit_records_reset_at";
+const RECORDS_RESET_EVENT = "haruit:records-reset";
 
 function formatLocalDate(dateObj) {
   const y = dateObj.getFullYear();
@@ -40,6 +44,34 @@ function moodToApiScore(mood) {
   return 3;
 }
 
+function loadSavedTimer() {
+  try {
+    const raw = sessionStorage.getItem(TIMER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const baseSeconds = Number(parsed?.totalSeconds) || 0;
+    const wasRunning = Boolean(parsed?.isRunning);
+    const savedAt = Number(parsed?.savedAt) || Date.now();
+    const elapsed = wasRunning
+      ? Math.max(0, Math.floor((Date.now() - savedAt) / 1000))
+      : 0;
+    return {
+      totalSeconds: baseSeconds + elapsed,
+      isRunning: wasRunning,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function hasRecordsReset() {
+  try {
+    return Boolean(localStorage.getItem(RECORDS_RESET_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export default function MainPage({ onNavigate }) {
   const now = new Date();
   const todayYear = now.getFullYear();
@@ -51,23 +83,65 @@ export default function MainPage({ onNavigate }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeDay, setActiveDay] = useState(todayDate);
 
-  // 타이머 / 시계 상태
-  const [totalSeconds, setTotalSeconds] = useState(2 * 3600 + 11 * 60 + 32);
-  const [isRunning, setIsRunning] = useState(true);
+  const initialTimerRef = useRef(loadSavedTimer());
+  const [totalSeconds, setTotalSeconds] = useState(
+    initialTimerRef.current ? initialTimerRef.current.totalSeconds : 0,
+  );
+  const [isRunning, setIsRunning] = useState(
+    initialTimerRef.current ? initialTimerRef.current.isRunning : false,
+  );
 
-  // 모달 상태
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [cheerModalOpen, setCheerModalOpen] = useState(false);
   const [memoInput, setMemoInput] = useState("");
   const [cheerInput, setCheerInput] = useState("");
   const [aiCheerText, setAiCheerText] = useState(
-    "오늘도 차근차근 기록을 채워가고 있네요! 작은 루틴이 모여 단단한 내일을 만듭니다.",
+    "겨울방학이 코앞이에요. 오늘도 여러분의 작은 노력을 응원해요. 따뜻한 차 한 잔과 충분한 잠도 잊지 마세요.",
   );
   const [isAiGenerated, setIsAiGenerated] = useState(true);
 
   const [moodData, setMoodData] = useState({});
   const [recordIdMap, setRecordIdMap] = useState({});
   const [isSavingMood, setIsSavingMood] = useState(false);
+
+  const clearLocalRecordsState = useCallback(() => {
+    setMoodData({});
+    setRecordIdMap({});
+    setMemoInput("");
+    setRecordModalOpen(false);
+    setIsRunning(false);
+    setTotalSeconds(0);
+    initialTimerRef.current = null;
+    try {
+      sessionStorage.removeItem(TIMER_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const onRecordsReset = () => {
+      clearLocalRecordsState();
+    };
+    window.addEventListener(RECORDS_RESET_EVENT, onRecordsReset);
+    return () =>
+      window.removeEventListener(RECORDS_RESET_EVENT, onRecordsReset);
+  }, [clearLocalRecordsState]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        TIMER_STORAGE_KEY,
+        JSON.stringify({
+          totalSeconds,
+          isRunning,
+          savedAt: Date.now(),
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [totalSeconds, isRunning]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -77,7 +151,6 @@ export default function MainPage({ onNavigate }) {
     return () => clearInterval(timer);
   }, [isRunning]);
 
-  // 홈 메시지 & 오늘 일별 요약 조회
   useEffect(() => {
     let cancelled = false;
 
@@ -94,9 +167,11 @@ export default function MainPage({ onNavigate }) {
         console.error("홈 메시지 조회 에러:", err);
       }
 
+      if (hasRecordsReset()) return;
+
       try {
         const dailyRes = await getDailySummary(todayStr);
-        if (!cancelled && dailyRes?.summary) {
+        if (!cancelled && dailyRes?.summary && !initialTimerRef.current) {
           const studyMinutes = Number(dailyRes.summary.studyMinutes);
           if (Number.isFinite(studyMinutes) && studyMinutes > 0) {
             setTotalSeconds(Math.round(studyMinutes * 60));
@@ -113,8 +188,13 @@ export default function MainPage({ onNavigate }) {
     };
   }, [todayStr]);
 
-  // 현재 월의 주간 컨디션 기록 조회
   const loadMonthConditions = useCallback(async (year, month) => {
+    if (hasRecordsReset()) {
+      setMoodData({});
+      setRecordIdMap({});
+      return;
+    }
+
     const firstOfMonth = new Date(year, month - 1, 1);
     const lastOfMonth = new Date(year, month, 0);
     const weekStarts = [];
@@ -169,9 +249,14 @@ export default function MainPage({ onNavigate }) {
   const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;
 
+  const hourDeg = (h % 12) * 30 + m * 0.5;
+  const minuteDeg = m * 6 + s * 0.1;
+  const secondDeg = s * 6;
+
   const firstDay = new Date(todayYear, currentMonth - 1, 1).getDay();
   const lastDate = new Date(todayYear, currentMonth, 0).getDate();
   const totalCells = firstDay + lastDate > 35 ? 42 : 35;
+  const rowCount = totalCells / 7;
   const cells = Array.from({ length: totalCells }, (_, i) => i - firstDay + 1);
 
   const openDayEditor = (day) => {
@@ -225,6 +310,12 @@ export default function MainPage({ onNavigate }) {
           }
         }
 
+        try {
+          localStorage.removeItem(RECORDS_RESET_KEY);
+        } catch {
+          // ignore storage errors
+        }
+
         setMoodData((prev) => ({
           ...prev,
           [key]: { mood: moodType || "normal", memo: trimmedMemo },
@@ -235,6 +326,17 @@ export default function MainPage({ onNavigate }) {
     } finally {
       setIsSavingMood(false);
       setRecordModalOpen(false);
+    }
+  };
+
+  const handleResetTimer = () => {
+    setIsRunning(false);
+    setTotalSeconds(0);
+    initialTimerRef.current = null;
+    try {
+      sessionStorage.removeItem(TIMER_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
     }
   };
 
@@ -264,38 +366,50 @@ export default function MainPage({ onNavigate }) {
     bad: { label: "나쁨", color: "#f43f5e", bg: "#fff1f2", text: "#be123c" },
   };
 
+  const activeKey = `${currentMonth}-${activeDay}`;
+  const activeEntry = moodData[activeKey];
+
   return (
     <div className="app-root">
       <style>{`
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 
-        * {
-          box-sizing: border-box;
+        html,
+        body,
+        #root {
           margin: 0;
           padding: 0;
-          font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+          width: 100%;
+          max-width: none;
+          overflow-x: hidden;
         }
 
-        html, body, #root {
-          width: 100%;
-          min-height: 100vh;
-          background-color: #f8faf9;
-          color: #0f172a;
-          -webkit-font-smoothing: antialiased;
+        .app-root,
+        .app-root *,
+        .app-root *::before,
+        .app-root *::after {
+          box-sizing: border-box;
+          font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
         .app-root {
           width: 100%;
+          max-width: none;
           min-height: 100vh;
           display: flex;
           flex-direction: column;
+          background-color: #f8faf9;
+          color: #0f172a;
+          -webkit-font-smoothing: antialiased;
+          border-left: none;
         }
 
         .page-container {
           width: 100%;
-          max-width: 1320px;
-          margin: 0 auto;
-          padding: 28px 32px 52px;
+          max-width: none;
+          margin: 0;
+          padding: 34px 128px 44px;
+          border-left: none;
         }
 
         .welcome-strip {
@@ -303,8 +417,8 @@ export default function MainPage({ onNavigate }) {
           align-items: flex-end;
           justify-content: space-between;
           flex-wrap: wrap;
-          gap: 16px;
-          margin-bottom: 24px;
+          gap: 14px;
+          margin-bottom: 22px;
         }
 
         .title-area {
@@ -315,130 +429,126 @@ export default function MainPage({ onNavigate }) {
         }
 
         .page-title {
-          font-size: 24px;
+          font-size: 23px;
           font-weight: 800;
           color: #0f172a;
-          letter-spacing: -0.5px;
+          letter-spacing: -0.45px;
           line-height: 1.3;
-          text-align: left;
           margin: 0;
         }
 
         .page-subtitle {
-          font-size: 14px;
+          font-size: 13px;
           color: #64748b;
-          margin-top: 6px;
+          margin-top: 5px;
           line-height: 1.4;
-          text-align: left;
         }
 
         .kpi-row {
           display: flex;
           align-items: center;
           flex-wrap: wrap;
-          gap: 10px;
+          gap: 8px;
         }
 
         .kpi-chip {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          padding: 8px 14px;
-          border-radius: 12px;
+          padding: 6px 12px;
+          border-radius: 10px;
           display: flex;
           align-items: center;
-          gap: 12px;
-          font-size: 13px;
+          gap: 7px;
+          font-size: 12px;
           color: #475569;
         }
 
         .kpi-chip strong {
           color: #0f172a;
-          font-weight: 700;
+          font-weight: 800;
         }
 
         .kpi-mood-item {
           display: inline-flex;
           align-items: center;
-          gap: 6px;
+          gap: 4.5px;
         }
 
         .content-grid {
+          width: 100%;
+          max-width: none;
           display: grid;
-          grid-template-columns: minmax(0, 1fr) 340px;
-          gap: 24px;
-          align-items: start;
+          grid-template-columns: minmax(0, 1fr) 356px;
+          gap: 22px;
+          align-items: stretch;
         }
 
         .calendar-box {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 20px;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(15, 23, 42, 0.03);
+          border-radius: 16px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 20px rgba(15, 23, 42, 0.03);
           overflow: hidden;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
         }
 
         .cal-toolbar {
-          padding: 18px 24px;
+          padding: 12px 18px;
           border-bottom: 1px solid #f1f5f9;
           display: flex;
           align-items: center;
           justify-content: space-between;
           flex-wrap: wrap;
-          gap: 12px;
+          gap: 10px;
         }
 
         .cal-controls {
           display: flex;
           align-items: center;
-          gap: 8px;
+          gap: 6px;
           position: relative;
         }
 
         .icon-nav-btn {
-          width: 34px;
-          height: 34px;
-          border-radius: 10px;
+          width: 30px;
+          height: 30px;
+          border-radius: 8px;
           border: 1px solid #e2e8f0;
           background: #ffffff;
           color: #475569;
+          font-size: 15px;
           display: flex;
           align-items: center;
           justify-content: center;
           cursor: pointer;
-          transition: all 0.15s;
-        }
-        .icon-nav-btn:hover {
-          background: #f8fafc;
-          color: #0f172a;
         }
 
         .month-trigger {
-          height: 34px;
-          padding: 0 14px;
-          border-radius: 10px;
+          height: 30px;
+          padding: 0 12px;
+          border-radius: 8px;
           border: 1px solid #e2e8f0;
           background: #ffffff;
-          font-size: 16px;
+          font-size: 13px;
           font-weight: 700;
           color: #0f172a;
           display: flex;
           align-items: center;
-          gap: 6px;
+          gap: 5px;
           cursor: pointer;
-        }
-        .month-trigger:hover {
-          background: #f8fafc;
         }
 
         .month-popover {
           position: absolute;
-          top: 42px;
+          top: 36px;
           left: 0;
-          width: 210px;
+          width: 216px;
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 14px;
-          padding: 8px;
+          border-radius: 12px;
+          padding: 7px;
           box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
           display: grid;
           grid-template-columns: repeat(3, 1fr);
@@ -449,14 +559,15 @@ export default function MainPage({ onNavigate }) {
         .month-cell-btn {
           border: none;
           background: transparent;
-          padding: 7px 4px;
-          border-radius: 8px;
-          font-size: 13px;
+          padding: 6px 4px;
+          border-radius: 7px;
+          font-size: 12.5px;
           font-weight: 600;
           color: #334155;
           cursor: pointer;
         }
-        .month-cell-btn:hover, .month-cell-btn.active {
+        .month-cell-btn:hover,
+        .month-cell-btn.active {
           background: #ecfdf5;
           color: #059669;
         }
@@ -464,16 +575,16 @@ export default function MainPage({ onNavigate }) {
         .legend-dots-only {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 7px;
           background: #f8fafc;
-          padding: 7px 12px;
+          padding: 4px 11px;
           border-radius: 99px;
           border: 1px solid #f1f5f9;
         }
 
         .color-only-dot {
-          width: 11px;
-          height: 11px;
+          width: 10px;
+          height: 10px;
           border-radius: 50%;
           display: inline-block;
         }
@@ -486,7 +597,7 @@ export default function MainPage({ onNavigate }) {
         }
 
         .week-th {
-          padding: 11px 0;
+          padding: 9px 0;
           text-align: center;
           font-size: 12.5px;
           font-weight: 700;
@@ -500,12 +611,13 @@ export default function MainPage({ onNavigate }) {
         .days-table {
           display: grid;
           grid-template-columns: repeat(7, minmax(0, 1fr));
+          grid-template-rows: repeat(var(--rows, 5), 96px);
+          flex: 1;
         }
 
         .day-box {
           min-width: 0;
-          height: 102px;
-          padding: 10px 11px;
+          padding: 9px 11px;
           border-right: 1px solid #f1f5f9;
           border-bottom: 1px solid #f1f5f9;
           display: flex;
@@ -513,20 +625,14 @@ export default function MainPage({ onNavigate }) {
           justify-content: space-between;
           position: relative;
           background: #ffffff;
-          transition: background 0.15s ease;
         }
 
         .day-box:nth-child(7n) { border-right: none; }
         .day-box.blank { background: #fcfdfd; }
         .day-box.sun-col { background: #fffafb; }
         .day-box.sat-col { background: #fafcff; }
-
-        .day-box.clickable {
-          cursor: pointer;
-        }
-        .day-box.clickable:hover {
-          background: #f4fbf8;
-        }
+        .day-box.clickable { cursor: pointer; }
+        .day-box.clickable:hover { background: #f4fbf8; }
 
         .day-box.selected-box {
           background: #f0fdf7 !important;
@@ -540,8 +646,8 @@ export default function MainPage({ onNavigate }) {
         }
 
         .day-digit {
-          font-size: 13.5px;
-          font-weight: 600;
+          font-size: 13px;
+          font-weight: 700;
           color: #334155;
         }
         .day-box.sun-col .day-digit { color: #e11d48; }
@@ -550,36 +656,35 @@ export default function MainPage({ onNavigate }) {
         .day-box.selected-box .day-digit {
           background: #4ecb96;
           color: #ffffff;
-          width: 22px;
-          height: 22px;
-          border-radius: 7px;
+          width: 21px;
+          height: 21px;
+          border-radius: 6px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          font-size: 12.5px;
-          font-weight: 700;
+          font-size: 11.5px;
+          font-weight: 800;
         }
 
-        .mood-pill-mini {
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          padding: 4px 8px;
-          border-radius: 99px;
+        .mood-dot-filled {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          flex-shrink: 0;
         }
 
         .empty-ring {
-          width: 11px;
-          height: 11px;
+          width: 9.5px;
+          height: 9.5px;
           border-radius: 50%;
           border: 1.5px dashed #cbd5e1;
         }
 
         .day-note {
-          font-size: 11.5px;
-          color: #64748b;
+          font-size: 12px;
+          color: #475569;
           line-height: 1.35;
-          text-align: left;
+          text-align: center;
           display: -webkit-box;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
@@ -589,46 +694,54 @@ export default function MainPage({ onNavigate }) {
 
         .quick-add-btn {
           position: absolute;
-          bottom: 8px;
-          right: 8px;
-          width: 22px;
-          height: 22px;
-          border-radius: 6px;
+          bottom: 7px;
+          right: 7px;
+          width: 19px;
+          height: 19px;
+          border-radius: 5px;
           background: #4ecb96;
           color: #ffffff;
-          font-size: 14px;
+          font-size: 12.5px;
           font-weight: 700;
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 2px 6px rgba(78, 203, 150, 0.35);
         }
 
         .side-col {
           display: flex;
           flex-direction: column;
-          gap: 20px;
+          gap: 16px;
+          min-width: 0;
         }
 
         .widget-card {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 20px;
-          padding: 22px;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(15, 23, 42, 0.03);
+          border-radius: 16px;
+          padding: 16px 18px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 20px rgba(15, 23, 42, 0.03);
+          display: flex;
+          flex-direction: column;
+        }
+
+        .widget-card.cheer-card {
+          flex: 1;
+          justify-content: space-between;
         }
 
         .widget-header {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin-bottom: 14px;
+          margin-bottom: 12px;
         }
 
         .widget-title {
           font-size: 15px;
-          font-weight: 700;
+          font-weight: 800;
           color: #0f172a;
+          margin: 0;
         }
 
         .live-badge {
@@ -636,42 +749,63 @@ export default function MainPage({ onNavigate }) {
           font-weight: 700;
           color: #059669;
           background: #ecfdf5;
-          padding: 3px 8px;
+          padding: 3px 9px;
+          border-radius: 99px;
+          display: inline-flex;
+          align-items: center;
+          gap: 4.5px;
+        }
+
+        .live-badge::before {
+          content: "";
+          width: 5.5px;
+          height: 5.5px;
+          border-radius: 50%;
+          background: currentColor;
+        }
+
+        .ai-badge {
+          font-size: 10.5px;
+          font-weight: 800;
+          color: #059669;
+          background: #ecfdf5;
+          padding: 2.5px 7px;
           border-radius: 6px;
         }
 
         .clock-stage {
           background: linear-gradient(180deg, #f0fdf7 0%, #e6f9f0 100%);
           border: 1px solid #d1fae5;
-          border-radius: 16px;
-          padding: 22px 16px;
+          border-radius: 14px;
+          padding: 18px 14px;
           display: flex;
           flex-direction: column;
           align-items: center;
+          justify-content: center;
         }
 
         .analog-face {
-          width: 184px;
-          height: 184px;
+          width: 176px;
+          height: 176px;
           border-radius: 50%;
           background: #ffffff;
-          border: 1px solid #d1fae5;
-          box-shadow: 0 6px 18px rgba(6, 78, 59, 0.06);
+          border: 1.5px solid #d1fae5;
           position: relative;
           display: flex;
           align-items: center;
           justify-content: center;
+          box-shadow: 0 4px 14px rgba(5, 150, 105, 0.07);
         }
 
         .hour-tick {
           position: absolute;
           width: 2px;
-          height: 6px;
+          height: 7px;
           background: #cbd5e1;
-          top: 9px;
+          top: 7px;
           left: 50%;
           margin-left: -1px;
-          transform-origin: 50% 83px;
+          transform-origin: 50% 81px;
         }
 
         .needle {
@@ -683,8 +817,8 @@ export default function MainPage({ onNavigate }) {
         }
 
         .center-hub {
-          width: 9px;
-          height: 9px;
+          width: 9.5px;
+          height: 9.5px;
           border-radius: 50%;
           background: #064e3b;
           border: 2px solid #ffffff;
@@ -695,83 +829,78 @@ export default function MainPage({ onNavigate }) {
           display: flex;
           align-items: center;
           gap: 6px;
-          margin-top: 18px;
+          margin-top: 14px;
         }
 
         .digit-segment {
-          width: 66px;
-          height: 58px;
+          width: 64px;
+          height: 46px;
           background: #ffffff;
           border: 1px solid #d1fae5;
-          border-radius: 12px;
+          border-radius: 10px;
           display: flex;
           align-items: center;
           justify-content: center;
-          font-size: 26px;
+          font-size: 23px;
           font-weight: 800;
           color: #064e3b;
           font-variant-numeric: tabular-nums;
-          box-shadow: 0 2px 6px rgba(6, 78, 59, 0.04);
         }
 
         .colon-mark {
-          font-size: 20px;
+          font-size: 18px;
           font-weight: 800;
           color: #4ecb96;
         }
 
         .timer-controls {
-          display: flex;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
           gap: 8px;
-          margin-top: 14px;
+          margin-top: 12px;
           width: 100%;
         }
 
         .timer-btn {
-          flex: 1;
-          padding: 8px 0;
-          border-radius: 10px;
+          height: 36px;
+          border-radius: 9px;
           border: 1px solid #cbd5e1;
           background: #ffffff;
-          font-size: 12.5px;
-          font-weight: 600;
+          font-size: 13px;
+          font-weight: 700;
           color: #334155;
           cursor: pointer;
-          transition: all 0.15s;
-        }
-        .timer-btn:hover {
-          background: #f8fafc;
-          border-color: #94a3b8;
         }
 
         .ai-message-bubble {
           background: #f8fafc;
           border: 1px solid #f1f5f9;
-          border-radius: 14px;
-          padding: 11px 14px;
-          font-size: 13.5px;
+          border-radius: 12px;
+          padding: 16px 14px;
+          min-height: 92px;
+          flex: 1;
+          font-size: 13px;
           color: #334155;
-          line-height: 1.4;
-          letter-spacing: -0.2px;
+          line-height: 1.55;
+          text-align: center;
+          display: flex;
+          align-items: center;
+          justify-content: center;
           word-break: keep-all;
-          text-align: left;
           margin-bottom: 12px;
         }
 
         .primary-action-btn {
           width: 100%;
-          padding: 11px 16px;
-          border-radius: 12px;
+          height: 40px;
+          padding: 0 14px;
+          border-radius: 10px;
           border: none;
           background: #4ecb96;
           color: #ffffff;
-          font-size: 14px;
+          font-size: 13.5px;
           font-weight: 700;
           cursor: pointer;
-          transition: background 0.15s;
-        }
-        .primary-action-btn:hover {
-          background: #3ab984;
         }
 
         .modal-backdrop {
@@ -796,6 +925,19 @@ export default function MainPage({ onNavigate }) {
           text-align: left;
         }
 
+        .modal-title {
+          font-size: 17px;
+          font-weight: 800;
+          color: #0f172a;
+          margin: 0;
+        }
+
+        .modal-desc {
+          font-size: 13px;
+          color: #64748b;
+          margin: 4px 0 0;
+        }
+
         .mood-selector-row {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
@@ -816,11 +958,6 @@ export default function MainPage({ onNavigate }) {
           font-weight: 700;
           color: #334155;
           cursor: pointer;
-          transition: all 0.15s;
-        }
-        .mood-card-btn:hover:not(:disabled) {
-          border-color: #4ecb96;
-          background: #f0fdf7;
         }
 
         .memo-field {
@@ -833,17 +970,12 @@ export default function MainPage({ onNavigate }) {
           resize: none;
           margin-top: 12px;
         }
-        .memo-field:focus {
-          outline: none;
-          border-color: #4ecb96;
-          box-shadow: 0 0 0 3px rgba(78, 203, 150, 0.15);
-        }
 
         .modal-footer-actions {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin-top: 8px;
+          margin-top: 12px;
         }
 
         .delete-record-btn {
@@ -855,11 +987,6 @@ export default function MainPage({ onNavigate }) {
           padding: 6px 8px;
           border-radius: 8px;
           cursor: pointer;
-          transition: color 0.15s ease, background-color 0.15s ease;
-        }
-        .delete-record-btn:hover:not(:disabled) {
-          color: #e11d48;
-          background-color: #fff1f2;
         }
 
         .close-teal-btn {
@@ -871,19 +998,77 @@ export default function MainPage({ onNavigate }) {
           font-size: 13px;
           font-weight: 700;
           cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .close-teal-btn:hover {
-          background: #0e7490;
-          color: #ffffff;
         }
 
-        @media (max-width: 1024px) {
+        html[data-theme="dark"] .app-root {
+          background-color: #0b1120;
+          color: #f1f5f9;
+        }
+        html[data-theme="dark"] .calendar-box,
+        html[data-theme="dark"] .widget-card,
+        html[data-theme="dark"] .kpi-chip,
+        html[data-theme="dark"] .month-trigger,
+        html[data-theme="dark"] .icon-nav-btn,
+        html[data-theme="dark"] .month-popover,
+        html[data-theme="dark"] .modal-box {
+          background: #131c31;
+          border-color: #1e293b;
+          color: #f1f5f9;
+        }
+        html[data-theme="dark"] .week-header,
+        html[data-theme="dark"] .legend-dots-only,
+        html[data-theme="dark"] .ai-message-bubble {
+          background: #0f172a;
+          border-color: #1e293b;
+          color: #cbd5e1;
+        }
+        html[data-theme="dark"] .day-box,
+        html[data-theme="dark"] .day-box.sun-col,
+        html[data-theme="dark"] .day-box.sat-col {
+          background: #131c31;
+          border-color: #1e293b;
+        }
+        html[data-theme="dark"] .day-box.blank {
+          background: #0b1120;
+        }
+        html[data-theme="dark"] .page-title,
+        html[data-theme="dark"] .widget-title,
+        html[data-theme="dark"] .modal-title,
+        html[data-theme="dark"] .kpi-chip strong {
+          color: #f8fafc;
+        }
+        html[data-theme="dark"] .page-subtitle,
+        html[data-theme="dark"] .modal-desc,
+        html[data-theme="dark"] .day-note {
+          color: #94a3b8;
+        }
+        html[data-theme="dark"] .mood-card-btn,
+        html[data-theme="dark"] .timer-btn {
+          background: #0f172a;
+          border-color: #334155;
+          color: #e2e8f0;
+        }
+        html[data-theme="dark"] .clock-stage {
+          background: linear-gradient(180deg, #064e3b 0%, #0f172a 100%);
+          border-color: #1e293b;
+        }
+
+        @media (max-width: 1440px) {
+          .page-container {
+            padding: 28px 56px 38px;
+          }
+        }
+
+        @media (max-width: 1180px) {
           .content-grid {
             grid-template-columns: 1fr;
+            align-items: start;
+          }
+          .days-table {
+            grid-template-rows: repeat(var(--rows, 5), 82px);
           }
           .page-container {
-            padding: 20px 16px 40px;
+            padding: 22px 20px 32px;
           }
         }
       `}</style>
@@ -952,15 +1137,19 @@ export default function MainPage({ onNavigate }) {
             <div className="cal-toolbar">
               <div className="cal-controls">
                 <button
+                  type="button"
                   className="icon-nav-btn"
-                  onClick={() => setCurrentMonth((m) => (m === 1 ? 12 : m - 1))}
+                  onClick={() =>
+                    setCurrentMonth((prev) => (prev === 1 ? 12 : prev - 1))
+                  }
                   title="이전 달"
                 >
                   ‹
                 </button>
                 <button
+                  type="button"
                   className="month-trigger"
-                  onClick={() => setMenuOpen(!menuOpen)}
+                  onClick={() => setMenuOpen((prev) => !prev)}
                 >
                   <span>
                     {todayYear}년 {currentMonth}월
@@ -968,8 +1157,11 @@ export default function MainPage({ onNavigate }) {
                   <span style={{ fontSize: 12, color: "#64748b" }}>▾</span>
                 </button>
                 <button
+                  type="button"
                   className="icon-nav-btn"
-                  onClick={() => setCurrentMonth((m) => (m === 12 ? 1 : m + 1))}
+                  onClick={() =>
+                    setCurrentMonth((prev) => (prev === 12 ? 1 : prev + 1))
+                  }
                   title="다음 달"
                 >
                   ›
@@ -977,20 +1169,23 @@ export default function MainPage({ onNavigate }) {
 
                 {menuOpen && (
                   <div className="month-popover">
-                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                      <button
-                        key={m}
-                        className={`month-cell-btn ${
-                          m === currentMonth ? "active" : ""
-                        }`}
-                        onClick={() => {
-                          setCurrentMonth(m);
-                          setMenuOpen(false);
-                        }}
-                      >
-                        {m}월
-                      </button>
-                    ))}
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map(
+                      (monthNum) => (
+                        <button
+                          key={monthNum}
+                          type="button"
+                          className={`month-cell-btn ${
+                            monthNum === currentMonth ? "active" : ""
+                          }`}
+                          onClick={() => {
+                            setCurrentMonth(monthNum);
+                            setMenuOpen(false);
+                          }}
+                        >
+                          {monthNum}월
+                        </button>
+                      ),
+                    )}
                   </div>
                 )}
               </div>
@@ -1027,51 +1222,52 @@ export default function MainPage({ onNavigate }) {
               ))}
             </div>
 
-            <div className="days-table">
+            <div className="days-table" style={{ "--rows": rowCount }}>
               {cells.map((day, idx) => {
                 const col = idx % 7;
                 const isValid = day >= 1 && day <= lastDate;
                 const key = `${currentMonth}-${day}`;
                 const entry = moodData[key];
                 const isSelected = isValid && day === activeDay;
-                const meta = entry?.mood ? moodMeta[entry.mood] : null;
-
-                if (!isValid) {
-                  return <div key={idx} className="day-box blank" />;
-                }
+                const moodColor = entry?.mood
+                  ? moodMeta[entry.mood]?.color
+                  : null;
 
                 return (
                   <div
                     key={idx}
-                    onClick={() => openDayEditor(day)}
-                    className={`day-box clickable ${
+                    className={`day-box ${!isValid ? "blank" : ""} ${
                       col === 0 ? "sun-col" : col === 6 ? "sat-col" : ""
-                    } ${isSelected ? "selected-box" : ""}`}
+                    } ${isValid ? "clickable" : ""} ${
+                      isSelected ? "selected-box" : ""
+                    }`}
+                    onClick={() => {
+                      if (isValid) openDayEditor(day);
+                    }}
                   >
-                    <div className="day-head">
-                      <span className="day-digit">{day}</span>
-                      {meta ? (
-                        <span
-                          className="mood-pill-mini"
-                          style={{ backgroundColor: meta.bg }}
-                        >
-                          <span
-                            style={{
-                              width: 7,
-                              height: 7,
-                              borderRadius: "50%",
-                              backgroundColor: meta.color,
-                            }}
-                          />
-                        </span>
-                      ) : (
-                        <span className="empty-ring" />
-                      )}
-                    </div>
+                    {isValid ? (
+                      <>
+                        <div className="day-head">
+                          <span className="day-digit">{day}</span>
+                          {moodColor ? (
+                            <span
+                              className="mood-dot-filled"
+                              style={{ background: moodColor }}
+                            />
+                          ) : (
+                            <span className="empty-ring" />
+                          )}
+                        </div>
 
-                    <div className="day-note">{entry?.memo || ""}</div>
+                        {entry?.memo ? (
+                          <div className="day-note">{entry.memo}</div>
+                        ) : (
+                          <div />
+                        )}
 
-                    {isSelected && <span className="quick-add-btn">+</span>}
+                        {isSelected && <span className="quick-add-btn">+</span>}
+                      </>
+                    ) : null}
                   </div>
                 );
               })}
@@ -1079,53 +1275,51 @@ export default function MainPage({ onNavigate }) {
           </section>
 
           <aside className="side-col">
-            <div className="widget-card">
+            <section className="widget-card">
               <div className="widget-header">
-                <span className="widget-title">오늘의 집중 시간</span>
+                <h2 className="widget-title">오늘의 집중 시간</h2>
                 <span className="live-badge">
-                  {isRunning ? "● 측정 중" : "일시정지"}
+                  {isRunning ? "측정 중" : "일시정지"}
                 </span>
               </div>
 
               <div className="clock-stage">
                 <div className="analog-face">
-                  {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(
-                    (deg) => (
-                      <span
-                        key={deg}
-                        className="hour-tick"
-                        style={{ transform: `rotate(${deg}deg)` }}
-                      />
-                    ),
-                  )}
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <span
+                      key={i}
+                      className="hour-tick"
+                      style={{ transform: `rotate(${i * 30}deg)` }}
+                    />
+                  ))}
                   <div
                     className="needle"
                     style={{
-                      width: 4,
-                      height: 46,
-                      marginLeft: -2,
-                      background: "#064e3b",
-                      transform: `rotate(${(h % 12) * 30 + m * 0.5}deg)`,
+                      width: 3.5,
+                      height: 41,
+                      background: "#0f172a",
+                      marginLeft: -1.75,
+                      transform: `rotate(${hourDeg}deg)`,
                     }}
                   />
                   <div
                     className="needle"
                     style={{
                       width: 2.5,
-                      height: 66,
-                      marginLeft: -1.25,
+                      height: 58,
                       background: "#059669",
-                      transform: `rotate(${m * 6}deg)`,
+                      marginLeft: -1.25,
+                      transform: `rotate(${minuteDeg}deg)`,
                     }}
                   />
                   <div
                     className="needle"
                     style={{
-                      width: 1.5,
-                      height: 74,
-                      marginLeft: -0.75,
-                      background: "#f43f5e",
-                      transform: `rotate(${s * 6}deg)`,
+                      width: 2,
+                      height: 70,
+                      background: "#ef4444",
+                      marginLeft: -1,
+                      transform: `rotate(${secondDeg}deg)`,
                     }}
                   />
                   <div className="center-hub" />
@@ -1147,38 +1341,46 @@ export default function MainPage({ onNavigate }) {
 
                 <div className="timer-controls">
                   <button
+                    type="button"
                     className="timer-btn"
-                    onClick={() => setIsRunning(!isRunning)}
+                    onClick={() => setIsRunning((prev) => !prev)}
                   >
-                    {isRunning ? "일시정지" : "다시 시작"}
+                    {isRunning ? "일시정지" : "시작"}
                   </button>
                   <button
+                    type="button"
                     className="timer-btn"
-                    onClick={() => setTotalSeconds(0)}
+                    onClick={handleResetTimer}
                   >
                     초기화
                   </button>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div className="widget-card">
-              <div className="widget-header">
-                <span className="widget-title">AI 응원함</span>
-                <span className="live-badge">
-                  {isAiGenerated ? "AI" : "DAILY"}
-                </span>
+            <section className="widget-card cheer-card">
+              <div>
+                <div className="widget-header">
+                  <h2 className="widget-title">
+                    {isAiGenerated ? "AI 응원함" : "나의 응원함"}
+                  </h2>
+                  {isAiGenerated && <span className="ai-badge">AI</span>}
+                </div>
+
+                <div className="ai-message-bubble">{aiCheerText}</div>
               </div>
 
-              <div className="ai-message-bubble">{aiCheerText}</div>
-
               <button
+                type="button"
                 className="primary-action-btn"
-                onClick={() => setCheerModalOpen(true)}
+                onClick={() => {
+                  setCheerInput(aiCheerText);
+                  setCheerModalOpen(true);
+                }}
               >
                 오늘의 응원 적기
               </button>
-            </div>
+            </section>
           </aside>
         </div>
       </div>
@@ -1189,60 +1391,71 @@ export default function MainPage({ onNavigate }) {
           onClick={() => setRecordModalOpen(false)}
         >
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ fontSize: 17, fontWeight: 800, color: "#0f172a" }}>
-              {currentMonth}월 {activeDay}일 하루 기록
+            <h3 className="modal-title">
+              {currentMonth}월 {activeDay}일 기록
             </h3>
-            <p style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>
-              오늘의 컨디션과 짧은 회고를 남겨보세요.
+            <p className="modal-desc">
+              오늘의 기분을 선택하고 한 줄 회고를 남겨 보세요.
             </p>
+
+            <div className="mood-selector-row">
+              {["good", "normal", "bad"].map((moodType) => {
+                const meta = moodMeta[moodType];
+                const selected = activeEntry?.mood === moodType;
+                return (
+                  <button
+                    key={moodType}
+                    type="button"
+                    className="mood-card-btn"
+                    disabled={isSavingMood}
+                    style={
+                      selected
+                        ? {
+                            borderColor: meta.color,
+                            background: meta.bg,
+                            color: meta.text,
+                          }
+                        : undefined
+                    }
+                    onClick={() => handleSaveMood(moodType)}
+                  >
+                    <span
+                      style={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: "50%",
+                        background: meta.color,
+                      }}
+                    />
+                    <span>{meta.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
             <textarea
               className="memo-field"
-              placeholder="오늘 가장 기억에 남는 일은 무엇인가요?"
+              placeholder="오늘 하루를 한 줄로 기록해 보세요."
               value={memoInput}
               onChange={(e) => setMemoInput(e.target.value)}
             />
-
-            <div className="mood-selector-row">
-              {Object.entries(moodMeta).map(([key, info]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="mood-card-btn"
-                  disabled={isSavingMood}
-                  onClick={() => handleSaveMood(key)}
-                >
-                  <span
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: "50%",
-                      backgroundColor: info.color,
-                    }}
-                  />
-                  <span>{info.label}</span>
-                </button>
-              ))}
-            </div>
 
             <div className="modal-footer-actions">
               <button
                 type="button"
                 className="delete-record-btn"
                 disabled={isSavingMood}
-                onClick={() => {
-                  setMemoInput("");
-                  handleSaveMood(null);
-                }}
+                onClick={() => handleSaveMood(null)}
               >
                 기록 삭제
               </button>
               <button
                 type="button"
                 className="close-teal-btn"
-                onClick={() => setRecordModalOpen(false)}
+                disabled={isSavingMood}
+                onClick={() => handleSaveMood(activeEntry?.mood || "normal")}
               >
-                닫기
+                {isSavingMood ? "저장 중..." : "저장"}
               </button>
             </div>
           </div>
@@ -1254,38 +1467,34 @@ export default function MainPage({ onNavigate }) {
           className="modal-backdrop"
           onClick={() => setCheerModalOpen(false)}
         >
-          <form
-            className="modal-box"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSaveCheer}
-          >
-            <h3 style={{ fontSize: 17, fontWeight: 800, color: "#0f172a" }}>
-              나에게 보내는 오늘의 응원
-            </h3>
-            <p style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>
-              오늘 하루를 버텨낸 나에게 짧은 메시지를 남겨보세요.
+          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">응원 메시지 남기기</h3>
+            <p className="modal-desc">
+              오늘 나에게 건네고 싶은 한마디를 적어 보세요.
             </p>
 
-            <textarea
-              className="memo-field"
-              placeholder="예: 오늘도 끝까지 해낸 나, 정말 수고했어!"
-              value={cheerInput}
-              onChange={(e) => setCheerInput(e.target.value)}
-            />
+            <form onSubmit={handleSaveCheer}>
+              <textarea
+                className="memo-field"
+                value={cheerInput}
+                onChange={(e) => setCheerInput(e.target.value)}
+                placeholder="응원 메시지를 입력해 주세요."
+              />
 
-            <div className="modal-footer-actions" style={{ marginTop: 14 }}>
-              <button
-                type="button"
-                className="delete-record-btn"
-                onClick={() => setCheerModalOpen(false)}
-              >
-                취소
-              </button>
-              <button type="submit" className="close-teal-btn">
-                저장하기
-              </button>
-            </div>
-          </form>
+              <div className="modal-footer-actions">
+                <button
+                  type="button"
+                  className="delete-record-btn"
+                  onClick={() => setCheerModalOpen(false)}
+                >
+                  취소
+                </button>
+                <button type="submit" className="close-teal-btn">
+                  저장
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

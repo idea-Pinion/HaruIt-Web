@@ -6,32 +6,60 @@ export const THEME_CHANGE_EVENT = "haruit:theme-change";
 
 export function getSavedTheme(): ThemeMode {
   try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY)?.trim();
-    if (saved === "dark" || saved === "light") {
-      return saved;
+    if (typeof window !== "undefined" && window.localStorage) {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY)?.trim();
+      if (saved === "dark" || saved === "light") {
+        return saved;
+      }
     }
   } catch {
     // 스토리지 접근 불가 시 무시
   }
+
+  try {
+    if (typeof document !== "undefined") {
+      const attr = document.documentElement?.dataset?.theme;
+      if (attr === "dark" || attr === "light") {
+        return attr;
+      }
+    }
+  } catch {
+    // DOM 접근 불가 시 무시
+  }
+
   return "light";
 }
 
-export function applyThemeToDocument(theme: ThemeMode) {
+export function applyThemeToDocument(theme: ThemeMode): void {
   try {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.style.colorScheme = theme;
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.classList.toggle("dark", theme === "dark");
+    root.style.colorScheme = theme;
   } catch {
     // DOM 접근 불가 시 무시
   }
 }
 
-export function setGlobalTheme(theme: ThemeMode) {
+export function setGlobalTheme(theme: ThemeMode): void {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }
   } catch {
     // 스토리지 접근 불가 시 무시
   }
+
   applyThemeToDocument(theme);
-  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }));
+
+  try {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<ThemeMode>(THEME_CHANGE_EVENT, { detail: theme }),
+      );
+    }
+  } catch {
+    // 이벤트 디스패치 불가 시 무시
+  }
 }

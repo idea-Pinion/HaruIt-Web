@@ -9,6 +9,9 @@ import {
 import { getLifetimeReport } from "./api/report";
 import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, setGlobalTheme } from "./theme";
 
+const RECORDS_RESET_KEY = "haruit_records_reset_at";
+const TIMER_STORAGE_KEY = "haruit_main_timer_v1";
+
 function readInitialTheme() {
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY)?.trim();
@@ -20,8 +23,15 @@ function readInitialTheme() {
   return attr === "dark" ? "dark" : "light";
 }
 
+function hasRecordsReset() {
+  try {
+    return Boolean(localStorage.getItem(RECORDS_RESET_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
-  // 프로필 상태
   const [userName, setUserName] = useState("1100 홍길동");
   const [schoolName, setSchoolName] =
     useState("광주 소프트웨어 마이스터고등학교");
@@ -31,20 +41,14 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
   const [draftSchool, setDraftSchool] = useState(schoolName);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // 활동 통계 상태 (기록 초기화 시 0으로 리셋)
-  const [stats, setStats] = useState({
-    studyHours: 28,
-    sleepHours: 6,
-    caffeineCount: 8,
-  });
+  const [stats, setStats] = useState(() =>
+    hasRecordsReset()
+      ? { studyHours: 0, sleepHours: 0, caffeineCount: 0 }
+      : { studyHours: 28, sleepHours: 6, caffeineCount: 8 },
+  );
 
-  // 테마 상태 (App 전역 상태 + localStorage 동기화)
   const [themeMode, setThemeMode] = useState(() => theme || readInitialTheme());
-
-  // 확인 모달 상태: 'withdraw' | 'logout' | 'reset' | null
   const [confirmModal, setConfirmModal] = useState(null);
-
-  // 비밀번호 모달 상태: 'screenLock' | 'changePassword' | null
   const [passwordModal, setPasswordModal] = useState(null);
   const [oldPw, setOldPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -108,6 +112,8 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
       } catch (err) {
         console.error("내 정보 조회 에러:", err);
       }
+
+      if (hasRecordsReset()) return;
 
       try {
         const report = await getLifetimeReport();
@@ -259,8 +265,15 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
 
     if (confirmModal === "reset") {
       setStats({ studyHours: 0, sleepHours: 0, caffeineCount: 0 });
+      try {
+        localStorage.setItem(RECORDS_RESET_KEY, String(Date.now()));
+        sessionStorage.removeItem(TIMER_STORAGE_KEY);
+      } catch {
+        // 스토리지 접근 불가 시 무시
+      }
+      window.dispatchEvent(new CustomEvent("haruit:records-reset"));
       setConfirmModal(null);
-      showToast("화면의 기록 통계가 초기화되었습니다.");
+      showToast("기록과 캘린더 통계가 초기화되었습니다.");
     }
   };
 
@@ -289,58 +302,59 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
       <style>{`
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 
-        *, *::before, *::after {
+        html,
+        body,
+        #root {
+          margin: 0;
+          padding: 0;
+          width: 100%;
+          max-width: none;
+          overflow-x: hidden;
+        }
+
+        .app-root,
+        .app-root *,
+        .app-root *::before,
+        .app-root *::after {
           box-sizing: border-box;
           margin: 0;
           padding: 0;
           font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
-        html, body, #root {
-          width: 100%;
-          min-height: 100vh;
-          background-color: #f8faf9;
-          color: #0f172a;
-          -webkit-font-smoothing: antialiased;
-        }
-
-        html[data-theme="dark"],
-        html[data-theme="dark"] body,
-        html[data-theme="dark"] #root {
-          background-color: #0b1120;
-          color: #f1f5f9;
-        }
-
         .app-root {
           width: 100%;
+          max-width: none;
           min-height: 100vh;
           display: flex;
           flex-direction: column;
           background-color: #f8faf9;
           color: #0f172a;
+          -webkit-font-smoothing: antialiased;
           transition: background-color 0.2s ease, color 0.2s ease;
         }
 
-        .app-root.dark-theme {
+        .app-root.dark-theme,
+        html[data-theme="dark"] .app-root {
           background-color: #0b1120;
           color: #f1f5f9;
         }
 
         .page-container {
           width: 100%;
-          max-width: 1120px;
-          margin: 0 auto;
-          padding: 32px 32px 72px;
+          max-width: none;
+          margin: 0;
+          padding: 34px 128px 56px;
           display: flex;
           flex-direction: column;
-          gap: 24px;
+          gap: 22px;
         }
 
         .web-card {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 18px;
-          box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 20px rgba(15, 23, 42, 0.025);
+          border-radius: 16px;
+          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 8px 20px rgba(15, 23, 42, 0.03);
           transition: background-color 0.2s, border-color 0.2s;
         }
         .dark-theme .web-card,
@@ -352,7 +366,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         }
 
         .profile-card {
-          padding: 28px 32px;
+          padding: 26px 30px;
           display: flex;
           align-items: center;
           justify-content: space-between;
@@ -367,21 +381,21 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           top: 0;
           left: 0;
           right: 0;
-          height: 4px;
+          height: 3.5px;
           background: linear-gradient(90deg, #4ecb96 0%, #a7f3d0 100%);
         }
 
         .profile-left {
           display: flex;
           align-items: center;
-          gap: 22px;
+          gap: 20px;
           flex: 1;
         }
 
         .avatar-circle {
-          width: 76px;
-          height: 76px;
-          border-radius: 20px;
+          width: 70px;
+          height: 70px;
+          border-radius: 18px;
           background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
           border: 1.5px solid #6ee7b7;
           display: flex;
@@ -487,7 +501,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         .kpi-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 18px;
+          gap: 20px;
         }
 
         .kpi-card {
@@ -586,7 +600,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         .settings-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 18px;
+          gap: 20px;
           align-items: start;
         }
 
@@ -632,11 +646,11 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           align-items: center;
           justify-content: space-between;
           gap: 16px;
-          padding: 10px 0;
+          padding: 12px 0;
         }
 
         .setting-row + .setting-row {
-          border-top: 1px solid #f8fafc;
+          border-top: 1px solid #f1f5f9;
         }
         .dark-theme .setting-row + .setting-row,
         html[data-theme="dark"] .setting-row + .setting-row {
@@ -867,6 +881,13 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           box-shadow: 0 0 0 3px rgba(78, 203, 150, 0.16);
         }
 
+        .pw-error {
+          margin-top: 10px;
+          font-size: 12.5px;
+          font-weight: 600;
+          color: #e11d48;
+        }
+
         .toast-banner {
           position: fixed;
           top: 82px;
@@ -882,6 +903,12 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
         }
 
+        @media (max-width: 1440px) {
+          .page-container {
+            padding: 28px 56px 48px;
+          }
+        }
+
         @media (max-width: 900px) {
           .kpi-grid,
           .settings-grid {
@@ -892,7 +919,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
             align-items: flex-start;
           }
           .page-container {
-            padding: 24px 16px 56px;
+            padding: 22px 20px 44px;
           }
         }
       `}</style>
@@ -906,8 +933,8 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           <div className="profile-left">
             <div className="avatar-circle">
               <svg
-                width="36"
-                height="36"
+                width="34"
+                height="34"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -1129,18 +1156,16 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                   }`}
                   onClick={() => handleSelectTheme("dark")}
                 >
-                  다크모드
+                  다크 모드
                 </button>
               </div>
             </div>
 
             <div className="setting-row">
               <div>
-                <div className="setting-info-title">
-                  화면 잠금 비밀번호 설정
-                </div>
+                <div className="setting-info-title">화면 잠금 비밀번호</div>
                 <div className="setting-info-sub">
-                  자리 비움 시 기록 화면을 보호합니다.
+                  앱 진입 시 사용할 잠금 비밀번호를 설정합니다.
                 </div>
               </div>
               <button
@@ -1148,40 +1173,56 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                 className="outline-btn"
                 onClick={() => openPwModal("screenLock")}
               >
-                설정하기
+                비밀번호 설정
               </button>
             </div>
 
             <div className="setting-row">
               <div>
-                <div className="setting-info-title">비밀번호 변경</div>
+                <div className="setting-info-title">계정 비밀번호 변경</div>
                 <div className="setting-info-sub">
-                  계정 로그인 비밀번호를 재설정합니다.
+                  현재 비밀번호를 확인한 뒤 새 비밀번호로 변경합니다.
                 </div>
               </div>
               <button
                 type="button"
                 className="outline-btn"
-                onClick={() => openPwModal("changePassword")}
+                onClick={() => openPwModal("account")}
               >
-                비밀번호 재설정
+                비밀번호 변경
               </button>
             </div>
           </div>
 
           <div className="web-card settings-panel">
             <div className="panel-header">
-              <h2 className="panel-title">계정 및 데이터 관리</h2>
+              <h2 className="panel-title">데이터 및 계정 관리</h2>
               <p className="panel-desc">
-                로그아웃, 누적 기록 초기화 및 회원탈퇴를 진행합니다.
+                기록 초기화, 로그아웃 및 회원 탈퇴를 진행합니다.
               </p>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-info-title">기록 초기화</div>
+                <div className="setting-info-sub">
+                  누적 통계와 타이머·캘린더 로컬 상태를 초기화합니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="danger-ghost-btn"
+                onClick={() => setConfirmModal("reset")}
+              >
+                초기화
+              </button>
             </div>
 
             <div className="setting-row">
               <div>
                 <div className="setting-info-title">로그아웃</div>
                 <div className="setting-info-sub">
-                  현재 기기에서 로그아웃하고 로그인 화면으로 이동합니다.
+                  현재 세션에서 로그아웃하고 로그인 화면으로 이동합니다.
                 </div>
               </div>
               <button
@@ -1195,25 +1236,9 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
 
             <div className="setting-row">
               <div>
-                <div className="setting-info-title">기록 초기화</div>
+                <div className="setting-info-title">회원 탈퇴</div>
                 <div className="setting-info-sub">
-                  모든 수면·학습·카페인 기록 데이터를 영구 삭제합니다.
-                </div>
-              </div>
-              <button
-                type="button"
-                className="danger-ghost-btn"
-                onClick={() => setConfirmModal("reset")}
-              >
-                기록 초기화
-              </button>
-            </div>
-
-            <div className="setting-row">
-              <div>
-                <div className="setting-info-title">회원탈퇴</div>
-                <div className="setting-info-sub">
-                  탈퇴 후 14일간 동일 이메일 재가입이 제한됩니다.
+                  계정을 삭제하며 14일간 동일 이메일 재가입이 제한됩니다.
                 </div>
               </div>
               <button
@@ -1221,18 +1246,93 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                 className="danger-ghost-btn"
                 onClick={() => setConfirmModal("withdraw")}
               >
-                회원탈퇴
+                회원 탈퇴
               </button>
             </div>
           </div>
         </section>
       </div>
 
-      {confirmModal && (
+      {passwordModal && (
+        <div className="modal-backdrop" onClick={() => setPasswordModal(null)}>
+          <form
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handlePasswordSubmit}
+          >
+            <h3 className="modal-title">
+              {passwordModal === "screenLock"
+                ? "화면 잠금 비밀번호 설정"
+                : "계정 비밀번호 변경"}
+            </h3>
+            <p className="modal-desc">
+              {passwordModal === "screenLock"
+                ? "현재 비밀번호와 새 잠금 비밀번호를 입력해 주세요."
+                : "현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요."}
+            </p>
+
+            <div className="pw-field-group">
+              <div>
+                <label className="pw-label">현재 비밀번호</label>
+                <input
+                  type="password"
+                  className="pw-input"
+                  value={oldPw}
+                  onChange={(e) => setOldPw(e.target.value)}
+                  placeholder="현재 비밀번호"
+                />
+              </div>
+              <div>
+                <label className="pw-label">새 비밀번호</label>
+                <input
+                  type="password"
+                  className="pw-input"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  placeholder="새 비밀번호"
+                />
+              </div>
+              <div>
+                <label className="pw-label">새 비밀번호 확인</label>
+                <input
+                  type="password"
+                  className="pw-input"
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                  placeholder="새 비밀번호 확인"
+                />
+              </div>
+            </div>
+
+            {pwError && <p className="pw-error">{pwError}</p>}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="outline-btn"
+                disabled={isSubmitting}
+                onClick={() => setPasswordModal(null)}
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                className="mint-primary-btn"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "처리 중..." : "저장하기"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {confirmModal && CONFIRM_INFO[confirmModal] && (
         <div className="modal-backdrop" onClick={() => setConfirmModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{CONFIRM_INFO[confirmModal].title}</h3>
             <p className="modal-desc">{CONFIRM_INFO[confirmModal].desc}</p>
+
             <div className="modal-actions">
               <button
                 type="button"
@@ -1244,13 +1344,12 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
               </button>
               <button
                 type="button"
-                className="danger-ghost-btn"
+                className={
+                  confirmModal === "logout"
+                    ? "mint-primary-btn"
+                    : "danger-ghost-btn"
+                }
                 disabled={isSubmitting}
-                style={{
-                  background: "#e11d48",
-                  color: "#ffffff",
-                  borderColor: "#e11d48",
-                }}
                 onClick={handleConfirmAction}
               >
                 {isSubmitting
@@ -1258,77 +1357,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                   : CONFIRM_INFO[confirmModal].confirmLabel}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {passwordModal && (
-        <div className="modal-backdrop" onClick={() => setPasswordModal(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">
-              {passwordModal === "screenLock"
-                ? "화면 잠금 비밀번호 설정"
-                : "비밀번호 변경"}
-            </h3>
-            <form onSubmit={handlePasswordSubmit}>
-              <div className="pw-field-group">
-                <div>
-                  <label className="pw-label">현재 비밀번호</label>
-                  <input
-                    type="password"
-                    className="pw-input"
-                    value={oldPw}
-                    onChange={(e) => setOldPw(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="pw-label">새 비밀번호</label>
-                  <input
-                    type="password"
-                    className="pw-input"
-                    value={newPw}
-                    onChange={(e) => setNewPw(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="pw-label">새 비밀번호 확인</label>
-                  <input
-                    type="password"
-                    className="pw-input"
-                    value={confirmPw}
-                    onChange={(e) => setConfirmPw(e.target.value)}
-                  />
-                </div>
-                {pwError && (
-                  <p
-                    style={{
-                      color: "#e11d48",
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {pwError}
-                  </p>
-                )}
-              </div>
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="outline-btn"
-                  disabled={isSubmitting}
-                  onClick={() => setPasswordModal(null)}
-                >
-                  취소
-                </button>
-                <button
-                  type="submit"
-                  className="mint-primary-btn"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? "저장 중..." : "저장하기"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

@@ -1,55 +1,73 @@
-import { useState, useEffect } from "react";
-import LoginPage from "./LoginPage";
-import SignUpPage from "./SignUpPage";
-import MainPage from "./mainpage";
-import SleepPage from "./SleepPage";
-import StudyPage from "./StudyPage";
-import LifePage from "./LifePage";
-import WeeklyPage from "./WeeklyPage";
-import LastPage from "./LastPage";
-import ConditionPage from "./ConditionPage";
-import MyPage from "./MyPage";
+import { useEffect, useState } from "react";
+import MainPage from "./mainpage.jsx";
+import ConditionPage from "./ConditionPage.jsx";
+import StudyPage from "./StudyPage.jsx";
+import SleepPage from "./SleepPage.jsx";
+import LifePage from "./LifePage.jsx";
+import WeeklyPage from "./WeeklyPage.jsx";
+import LastPage from "./LastPage.jsx";
+import MyPage from "./MyPage.jsx";
+import LoginPage from "./LoginPage.jsx";
+import SignUpPage from "./SignUpPage.jsx";
+import {
+  applyThemeToDocument,
+  getSavedTheme,
+  setGlobalTheme,
+  THEME_CHANGE_EVENT,
+  THEME_STORAGE_KEY,
+  type ThemeMode,
+} from "./theme";
+import { logout } from "./api/auth";
 import {
   AUTH_STORAGE_KEY,
   UNAUTHORIZED_EVENT,
   clearAuthSession,
 } from "./api/authSession";
-import {
-  THEME_CHANGE_EVENT,
-  THEME_STORAGE_KEY,
-  applyThemeToDocument,
-  getSavedTheme,
-  setGlobalTheme,
-  type ThemeMode,
-} from "./theme";
 
-type PageKey =
+type RouteKey =
   | "login"
   | "signup"
-  | "main"
-  | "sleep"
+  | "record"
+  | "condition"
   | "study"
+  | "sleep"
   | "life"
   | "weekly"
   | "last"
-  | "condition"
-  | "my";
+  | "mypage";
 
-
-const VALID_PAGES: PageKey[] = [
+const VALID_ROUTES: RouteKey[] = [
   "login",
   "signup",
-  "main",
-  "sleep",
+  "record",
+  "condition",
   "study",
+  "sleep",
   "life",
   "weekly",
   "last",
-  "condition",
-  "my",
+  "mypage",
 ];
 
-const PAGE_STORAGE_KEY = "haruit_current_page";
+function normalizeRoute(target?: string): RouteKey {
+  if (!target) return "record";
+  const cleaned = target.replace(/^#?\/?/, "").toLowerCase();
+  if (cleaned === "" || cleaned === "home" || cleaned === "main") {
+    return "record";
+  }
+  if (cleaned === "my" || cleaned === "profile" || cleaned === "settings") {
+    return "mypage";
+  }
+  if (cleaned === "register") {
+    return "signup";
+  }
+  if (VALID_ROUTES.includes(cleaned as RouteKey)) {
+    return cleaned as RouteKey;
+  }
+  return "record";
+}
+
+const PUBLIC_ROUTES: RouteKey[] = ["login", "signup"];
 
 function isLoggedIn(): boolean {
   try {
@@ -59,170 +77,168 @@ function isLoggedIn(): boolean {
   }
 }
 
-function getSavedPage(): PageKey {
-  try {
-    const saved = localStorage.getItem(PAGE_STORAGE_KEY)?.trim() as PageKey;
-    if (saved && VALID_PAGES.includes(saved) && saved !== "login") {
-      return saved;
-    }
-  } catch {
-    // 스토리지 접근 불가 시 무시
-  }
-  return "main";
+// 로그인하지 않았으면 로그인·회원가입 외의 화면은 로그인으로 보낸다
+function guardRoute(route: RouteKey): RouteKey {
+  if (!isLoggedIn() && !PUBLIC_ROUTES.includes(route)) return "login";
+  return route;
+}
+
+function getInitialRoute(): RouteKey {
+  if (typeof window === "undefined") return "record";
+  const params = new URLSearchParams(window.location.search);
+  const queryPage = params.get("page");
+  if (queryPage) return guardRoute(normalizeRoute(queryPage));
+  if (window.location.hash) return guardRoute(normalizeRoute(window.location.hash));
+  return guardRoute("record");
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    const initial = getSavedTheme();
-    applyThemeToDocument(initial);
-    return initial;
-  });
-
-  const [currentPage, setCurrentPage] = useState<PageKey>(() => {
-    if (!isLoggedIn()) {
-      return "login";
-    }
-    return getSavedPage();
-  });
-
-  const handleThemeChange = (nextTheme: ThemeMode) => {
-    setTheme(nextTheme);
-    setGlobalTheme(nextTheme);
-  };
-
-  const handleNavigate = (target: string) => {
-    const cleanTarget = target?.trim() as PageKey;
-    if (!VALID_PAGES.includes(cleanTarget)) {
-      console.warn("알 수 없는 페이지 이동 요청:", target);
-      return;
-    }
-
-    setCurrentPage(cleanTarget);
-
-    try {
-      if (cleanTarget === "login" || cleanTarget === "signup") {
-        localStorage.removeItem(PAGE_STORAGE_KEY);
-      } else if (isLoggedIn()) {
-        localStorage.setItem(PAGE_STORAGE_KEY, cleanTarget);
-      }
-    } catch {
-      // 스토리지 접근 불가 시 무시
-    }
-  };
-
-  const handleLoginSuccess = () => {
-    try {
-      localStorage.setItem(AUTH_STORAGE_KEY, "true");
-      localStorage.setItem(PAGE_STORAGE_KEY, "main");
-    } catch {
-      // 스토리지 접근 불가 시 무시
-    }
-    setCurrentPage("main");
-  };
-
-  const handleLogout = () => {
-    clearAuthSession();
-    try {
-      localStorage.removeItem(PAGE_STORAGE_KEY);
-    } catch {
-      // 스토리지 접근 불가 시 무시
-    }
-    setCurrentPage("login");
-  };
+  const [route, setRoute] = useState<RouteKey>(() => getInitialRoute());
+  const [theme, setTheme] = useState<ThemeMode>(() => getSavedTheme());
 
   useEffect(() => {
     applyThemeToDocument(theme);
   }, [theme]);
 
   useEffect(() => {
-    const onThemeChange = (event: Event) => {
+    const handleThemeChange = (event: Event) => {
       const customEvent = event as CustomEvent<ThemeMode>;
-      const next = customEvent.detail ?? getSavedTheme();
-      if (next === "dark" || next === "light") {
-        setTheme(next);
-        applyThemeToDocument(next);
-      }
+      const nextTheme =
+        customEvent.detail === "dark" || customEvent.detail === "light"
+          ? customEvent.detail
+          : getSavedTheme();
+      setTheme(nextTheme);
+      applyThemeToDocument(nextTheme);
     };
 
-    const onStorage = (event: StorageEvent) => {
+    const handleStorage = (event: StorageEvent) => {
       if (event.key === THEME_STORAGE_KEY) {
-        const next = getSavedTheme();
-        setTheme(next);
-        applyThemeToDocument(next);
+        const nextTheme = getSavedTheme();
+        setTheme(nextTheme);
+        applyThemeToDocument(nextTheme);
       }
     };
 
-    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
-    window.addEventListener("storage", onStorage);
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeChange);
+    window.addEventListener("storage", handleStorage);
     return () => {
-      window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
-      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(THEME_CHANGE_EVENT, handleThemeChange);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [currentPage]);
+    const handlePopState = () => {
+      setRoute(getInitialRoute());
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   useEffect(() => {
-    const onUnauthorized = () => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("page") !== route) {
+        url.searchParams.set("page", route);
+        window.history.replaceState({ route }, "", url.toString());
+      }
+    } catch {
+      // history API 접근 불가 시 무시
+    }
+  }, [route]);
+
+  const navigate = (target: string, { replace = false } = {}) => {
+    const nextRoute = guardRoute(normalizeRoute(target));
+    setRoute(nextRoute);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("page", nextRoute);
+      if (replace) window.history.replaceState({ route: nextRoute }, "", url.toString());
+      else window.history.pushState({ route: nextRoute }, "", url.toString());
+    } catch {
+      // history API 접근 불가 시 무시
+    }
+  };
+
+  const handleToggleTheme = (nextTheme?: ThemeMode) => {
+    const resolved: ThemeMode =
+      nextTheme === "dark" || nextTheme === "light"
+        ? nextTheme
+        : theme === "dark"
+          ? "light"
+          : "dark";
+    setGlobalTheme(resolved);
+    setTheme(resolved);
+  };
+
+  const handleLoginSuccess = () => {
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, "true");
+    } catch {
+      // 스토리지 접근 불가 시 무시
+    }
+    navigate("record");
+  };
+
+  // 서버 세션까지 끊는다 (실패해도 logout()이 로컬 로그인 표시는 지운다)
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      // 이미 만료된 세션 등은 무시
+    }
+    navigate("login", { replace: true });
+  };
+
+  // API가 401을 받으면(세션 만료) 로그인 화면으로
+  useEffect(() => {
+    const handleUnauthorized = () => {
       clearAuthSession();
-      try {
-        localStorage.removeItem(PAGE_STORAGE_KEY);
-      } catch {
-        // 스토리지 접근 불가 시 무시
-      }
-      setCurrentPage("login");
+      navigate("login", { replace: true });
     };
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+  });
 
-    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-    return () => {
-      window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-    };
-  }, []);
-
-    switch (currentPage) {
+  switch (route) {
     case "login":
       return (
         <LoginPage
-          onNavigate={handleNavigate}
+          onNavigate={navigate}
           onLoginSuccess={handleLoginSuccess}
+          theme={theme}
         />
       );
-
     case "signup":
-      return <SignUpPage onNavigate={handleNavigate} />;
-
-    case "sleep":
-      return <SleepPage onNavigate={handleNavigate} />;
-
-    case "study":
-      return <StudyPage onNavigate={handleNavigate} />;
-
-    case "life":
-      return <LifePage onNavigate={handleNavigate} />;
-
-    case "weekly":
-      return <WeeklyPage onNavigate={handleNavigate} />;
-
-    case "last":
-      return <LastPage onNavigate={handleNavigate} />;
-
+      return (
+        <SignUpPage
+          onNavigate={navigate}
+          onSignUpSuccess={() => navigate("login")}
+        />
+      );
     case "condition":
-      return <ConditionPage onNavigate={handleNavigate} />;
-
-    case "my":
+      return <ConditionPage onNavigate={navigate} />;
+    case "study":
+      return <StudyPage onNavigate={navigate} />;
+    case "sleep":
+      return <SleepPage onNavigate={navigate} />;
+    case "life":
+      return <LifePage onNavigate={navigate} />;
+    case "weekly":
+      return <WeeklyPage onNavigate={navigate} />;
+    case "last":
+      return <LastPage onNavigate={navigate} />;
+    case "mypage":
       return (
         <MyPage
-          onNavigate={handleNavigate}
+          onNavigate={navigate}
           onLogout={handleLogout}
           theme={theme}
-          onThemeChange={handleThemeChange}
+          onThemeChange={handleToggleTheme}
         />
       );
-
-    case "main":
+    case "record":
     default:
-      return <MainPage onNavigate={handleNavigate} />;
+      return <MainPage onNavigate={navigate} />;
   }
 }
