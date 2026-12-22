@@ -128,6 +128,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handlePopState = () => {
+      setRoute(getInitialRoute());
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.get("page") !== route) {
@@ -135,6 +143,7 @@ export default function App() {
         window.history.replaceState({ route }, "", url.toString());
       }
     } catch {
+      // history API 접근 불가 시 무시
     }
   }, [route]);
 
@@ -147,6 +156,7 @@ export default function App() {
       if (replace) window.history.replaceState({ route: nextRoute }, "", url.toString());
       else window.history.pushState({ route: nextRoute }, "", url.toString());
     } catch {
+      // history API 접근 불가 시 무시
     }
   };
 
@@ -184,7 +194,7 @@ export default function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       clearAuthSession();
-      navigate("login");
+      navigate("login", { replace: true });
     };
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
