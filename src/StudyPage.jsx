@@ -6,6 +6,9 @@ import {
   deleteStudyRecord,
 } from "./api/study";
 
+// 서버 과목 최대 길이. "과목 - 메모" 전체가 이 안에 들어가야 한다
+const SUBJECT_MAX_LENGTH = 30;
+
 const SUBJECT_TAGS = [
   {
     id: "dev",
@@ -107,6 +110,10 @@ export default function StudyPage({ onNavigate }) {
   const [startTime, setStartTime] = useState("14:00");
   const [endTime, setEndTime] = useState("16:30");
   const [memo, setMemo] = useState("");
+  // 선택한 과목 이름과 " - "를 뺀 만큼만 메모를 받는다 (서버 과목 최대 30자)
+  const memoMaxLength =
+    SUBJECT_MAX_LENGTH -
+    `${(SUBJECT_TAGS.find((t) => t.id === subject) || SUBJECT_TAGS[0]).label} - `.length;
   const [dailyGoalHours] = useState(6);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -177,8 +184,9 @@ export default function StudyPage({ onNavigate }) {
 
     const selectedTag =
       SUBJECT_TAGS.find((t) => t.id === subject) || SUBJECT_TAGS[0];
+    // 메모를 쓴 뒤 과목을 바꿔도 서버 제한(30자)을 넘지 않게 자른다
     const subjectText = memo.trim()
-      ? `${selectedTag.label} - ${memo.trim()}`
+      ? `${selectedTag.label} - ${memo.trim()}`.slice(0, SUBJECT_MAX_LENGTH)
       : selectedTag.label;
 
     setIsLoading(true);
@@ -784,6 +792,7 @@ export default function StudyPage({ onNavigate }) {
                   className="web-textarea"
                   placeholder="오늘 공부한 핵심 내용이나 회고를 남겨보세요 (예: 리액트 상태 관리 실습)"
                   value={memo}
+                  maxLength={memoMaxLength}
                   onChange={(e) => setMemo(e.target.value)}
                 />
               </div>
