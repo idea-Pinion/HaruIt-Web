@@ -26,15 +26,23 @@ export default function Header({ activeNav = "record", onNavigate }) {
   const [openMenu, setOpenMenu] = useState(null); // 'record' | 'report' | null
   const navRef = useRef(null);
 
-  // 바깥 영역 클릭 시 드롭다운 닫기
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (navRef.current && !navRef.current.contains(e.target)) {
         setOpenMenu(null);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const handleSelectItem = (target) => {
@@ -55,7 +63,7 @@ export default function Header({ activeNav = "record", onNavigate }) {
           z-index: 50;
           display: flex;
           justify-content: center;
-          padding: 0 32px;
+          padding: 0 48px;
           transition: background-color 0.2s ease, border-color 0.2s ease;
         }
 
@@ -66,16 +74,19 @@ export default function Header({ activeNav = "record", onNavigate }) {
 
         .gnb-inner {
           width: 100%;
-          max-width: 1320px;
+          max-width: none;
           display: flex;
           align-items: center;
           justify-content: space-between;
         }
 
         .gnb-logo-group {
-          display: flex;
+          display: inline-flex;
           align-items: center;
           gap: 11px;
+          border: none;
+          background: transparent;
+          padding: 0;
           cursor: pointer;
         }
 
@@ -148,7 +159,6 @@ export default function Header({ activeNav = "record", onNavigate }) {
           border-radius: 2px 2px 0 0;
         }
 
-        /* 화이트 카드형 드롭다운 */
         .gnb-dropdown-card {
           position: absolute;
           top: calc(100% + 8px);
@@ -277,6 +287,11 @@ export default function Header({ activeNav = "record", onNavigate }) {
           background: #dcfce7;
         }
 
+        .gnb-my-pill.active {
+          background: #bbf7d0;
+          border-color: #4ecb96;
+        }
+
         html[data-theme="dark"] .gnb-my-pill {
           background: rgba(78, 203, 150, 0.14);
           border-color: rgba(78, 203, 150, 0.35);
@@ -286,10 +301,23 @@ export default function Header({ activeNav = "record", onNavigate }) {
         html[data-theme="dark"] .gnb-my-pill:hover {
           background: rgba(78, 203, 150, 0.24);
         }
+
+        html[data-theme="dark"] .gnb-my-pill.active {
+          background: rgba(78, 203, 150, 0.3);
+          border-color: #4ecb96;
+          color: #ecfdf5;
+        }
+
+        @media (max-width: 1024px) {
+          .gnb-bar {
+            padding: 0 16px;
+          }
+        }
       `}</style>
 
       <div className="gnb-inner">
-        <div
+        <button
+          type="button"
           className="gnb-logo-group"
           onClick={() => handleSelectItem("main")}
         >
@@ -347,14 +375,14 @@ export default function Header({ activeNav = "record", onNavigate }) {
             />
           </svg>
           <span className="gnb-logo-text">하루잇</span>
-        </div>
+        </button>
 
         <nav className="gnb-nav-links" ref={navRef}>
-          {/* 1. 기록 드롭다운 */}
           <div className="gnb-menu-wrapper">
             <button
               type="button"
               className={`gnb-nav-btn ${activeNav === "record" ? "active" : ""}`}
+              aria-expanded={openMenu === "record"}
               onClick={() =>
                 setOpenMenu(openMenu === "record" ? null : "record")
               }
@@ -384,11 +412,11 @@ export default function Header({ activeNav = "record", onNavigate }) {
             )}
           </div>
 
-          {/* 2. 리포트 드롭다운 */}
           <div className="gnb-menu-wrapper">
             <button
               type="button"
               className={`gnb-nav-btn ${activeNav === "report" ? "active" : ""}`}
+              aria-expanded={openMenu === "report"}
               onClick={() =>
                 setOpenMenu(openMenu === "report" ? null : "report")
               }
@@ -418,7 +446,6 @@ export default function Header({ activeNav = "record", onNavigate }) {
             )}
           </div>
 
-          {/* 3. 목표 단일 메뉴 */}
           <div className="gnb-menu-wrapper">
             <button
               type="button"
@@ -432,12 +459,7 @@ export default function Header({ activeNav = "record", onNavigate }) {
 
         <button
           type="button"
-          className="gnb-my-pill"
-          style={
-            activeNav === "my"
-              ? { background: "#bbf7d0", borderColor: "#4ecb96" }
-              : undefined
-          }
+          className={`gnb-my-pill ${activeNav === "my" ? "active" : ""}`}
           onClick={() => handleSelectItem("my")}
         >
           <span

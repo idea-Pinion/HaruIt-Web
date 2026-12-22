@@ -29,8 +29,12 @@ function mapSendErrorMessage(err) {
   return err?.message || "인증번호 전송에 실패했어요. 이메일을 확인해 주세요.";
 }
 
-export default function SignUpPage({ onNavigate }) {
-  const [emailId, setEmailId] = useState("");
+function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+export default function SignUpPage({ onNavigate, onSignUpSuccess }) {
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
@@ -44,14 +48,13 @@ export default function SignUpPage({ onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const trimmedEmailId = emailId.trim();
+  const trimmedEmail = email.trim();
   const trimmedCode = code.trim();
   const trimmedPassword = password.trim();
   const trimmedPasswordConfirm = passwordConfirm.trim();
-  const fullEmail = `${trimmedEmailId}@gsm.hs.kr`;
-  const currentVerifyKey = `${fullEmail}::${trimmedCode}`;
+  const currentVerifyKey = `${trimmedEmail}::${trimmedCode}`;
   const isAlreadyVerified =
-    Boolean(trimmedEmailId && trimmedCode) && verifiedKey === currentVerifyKey;
+    Boolean(trimmedEmail && trimmedCode) && verifiedKey === currentVerifyKey;
 
   const isBusy = isSending || isVerifying || isSubmitting;
 
@@ -71,11 +74,14 @@ export default function SignUpPage({ onNavigate }) {
     return err?.message || "회원가입 중 오류가 발생했습니다.";
   };
 
-  // 1. 인증번호 전송 / 재전송
   const handleSendCode = async () => {
     if (isSending) return;
-    if (!trimmedEmailId) {
-      setErrorMsg("학교 이메일 아이디를 먼저 입력해 주세요.");
+    if (!trimmedEmail) {
+      setErrorMsg("이메일을 먼저 입력해 주세요.");
+      return;
+    }
+    if (!isValidEmail(trimmedEmail)) {
+      setErrorMsg("올바른 이메일 형식을 입력해 주세요.");
       return;
     }
 
@@ -88,14 +94,14 @@ export default function SignUpPage({ onNavigate }) {
     setIsSending(true);
 
     try {
-      await sendEmailCode({ email: fullEmail, purpose: "signup" });
+      await sendEmailCode({ email: trimmedEmail, purpose: "signup" });
       setCodeSent(true);
       if (isResend) {
         setInfoMsg(
           "이전 인증번호는 사용할 수 없어요. 새 인증번호를 입력해 주세요.",
         );
       } else {
-        setInfoMsg(`${fullEmail} 로 인증번호가 전송되었습니다.`);
+        setInfoMsg(`${trimmedEmail} 로 인증번호가 전송되었습니다.`);
       }
     } catch (err) {
       setErrorMsg(mapSendErrorMessage(err));
@@ -105,19 +111,22 @@ export default function SignUpPage({ onNavigate }) {
     }
   };
 
-  // 2. 인증번호 확인(중복 요청 방지) + 회원가입
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isVerifying || isSubmitting) return;
 
     if (
-      !trimmedEmailId ||
+      !trimmedEmail ||
       !trimmedCode ||
       !name.trim() ||
       !trimmedPassword ||
       !trimmedPasswordConfirm
     ) {
       setErrorMsg("모든 항목을 입력해 주세요.");
+      return;
+    }
+    if (!isValidEmail(trimmedEmail)) {
+      setErrorMsg("올바른 이메일 형식을 입력해 주세요.");
       return;
     }
     if (trimmedPassword.length < 8) {
@@ -137,7 +146,7 @@ export default function SignUpPage({ onNavigate }) {
         setIsVerifying(true);
         try {
           await verifyEmailCode({
-            email: fullEmail,
+            email: trimmedEmail,
             purpose: "signup",
             code: trimmedCode,
           });
@@ -157,14 +166,18 @@ export default function SignUpPage({ onNavigate }) {
 
       setIsSubmitting(true);
       await signup({
-        email: fullEmail,
+        email: trimmedEmail,
         password: trimmedPassword,
         passwordCheck: trimmedPasswordConfirm,
         name: name.trim(),
       });
 
       alert("회원가입이 완료되었습니다! 로그인해 주세요.");
-      if (onNavigate) onNavigate("login");
+      if (onSignUpSuccess) {
+        onSignUpSuccess();
+      } else if (onNavigate) {
+        onNavigate("login");
+      }
     } catch (err) {
       setErrorMsg(formatSignupError(err));
       console.error("회원가입 에러:", err);
@@ -178,95 +191,33 @@ export default function SignUpPage({ onNavigate }) {
       <style>{`
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 
-        * {
-          box-sizing: border-box;
+        html,
+        body,
+        #root {
           margin: 0;
           padding: 0;
+          width: 100%;
+          max-width: none;
+          overflow-x: hidden;
+        }
+
+        .web-auth-root,
+        .web-auth-root *,
+        .web-auth-root *::before,
+        .web-auth-root *::after {
+          box-sizing: border-box;
           font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
           -webkit-font-smoothing: antialiased;
         }
 
-        html, body, #root {
-          width: 100%;
-          min-height: 100vh;
-          background-color: #f8faf9;
-          color: #111827;
-        }
-
         .web-auth-root {
           width: 100%;
+          max-width: none;
           min-height: 100vh;
           display: flex;
           flex-direction: column;
           background: radial-gradient(circle at 50% 0%, #ecfdf5 0%, #f8faf9 48%, #f8faf9 100%);
-        }
-
-        .web-header {
-          width: 100%;
-          height: 68px;
-          background: rgba(255, 255, 255, 0.88);
-          backdrop-filter: blur(12px);
-          border-bottom: 1px solid #e5ece8;
-          display: flex;
-          justify-content: center;
-          padding: 0 32px;
-          position: sticky;
-          top: 0;
-          z-index: 20;
-        }
-
-        .web-header-inner {
-          width: 100%;
-          max-width: 1320px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-
-        .brand-btn {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          border: none;
-          background: transparent;
-          cursor: pointer;
-        }
-
-        .brand-name {
-          font-size: 21px;
-          font-weight: 800;
-          color: #065f46;
-          letter-spacing: -0.5px;
-        }
-
-        .header-actions {
-          display: flex;
-          align-items: center;
-          gap: 14px;
-        }
-
-        .header-hint {
-          font-size: 13.5px;
-          color: #6b7280;
-        }
-
-        .header-login-btn {
-          height: 38px;
-          padding: 0 18px;
-          border-radius: 9px;
-          border: 1px solid #d1d5db;
-          background: #ffffff;
-          color: #374151;
-          font-size: 13.5px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: all 0.15s;
-        }
-
-        .header-login-btn:hover {
-          border-color: #10b981;
-          color: #059669;
-          background: #f0fdf4;
+          color: #111827;
         }
 
         .web-main {
@@ -276,52 +227,42 @@ export default function SignUpPage({ onNavigate }) {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 48px 24px 72px;
+          padding: 48px 128px;
         }
 
         .signup-card {
           width: 100%;
-          max-width: 580px;
+          max-width: 600px;
           background: #ffffff;
-          border: 1px solid #e2ebe6;
-          border-radius: 22px;
-          padding: 44px 48px;
-          box-shadow: 0 16px 40px -20px rgba(6, 78, 59, 0.12);
+          border: 1px solid #e2e8f0;
+          border-radius: 20px;
+          padding: 36px 40px;
+          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 16px 40px -20px rgba(6, 78, 59, 0.14);
         }
 
         .card-header {
-          margin-bottom: 32px;
+          margin-bottom: 24px;
           text-align: left;
         }
 
-        .card-badge {
-          display: inline-block;
-          padding: 5px 10px;
-          border-radius: 999px;
-          background: #ecfdf5;
-          color: #059669;
-          font-size: 12px;
-          font-weight: 700;
-          margin-bottom: 12px;
-        }
-
         .card-title {
-          font-size: 28px;
+          font-size: 27px;
           font-weight: 800;
           color: #111827;
           letter-spacing: -0.6px;
+          margin: 0;
         }
 
         .card-subtitle {
-          font-size: 14.5px;
+          font-size: 14px;
           color: #6b7280;
-          margin-top: 8px;
+          margin: 6px 0 0;
         }
 
         .form-stack {
           display: flex;
           flex-direction: column;
-          gap: 20px;
+          gap: 15px;
         }
 
         .form-grid-2 {
@@ -335,61 +276,16 @@ export default function SignUpPage({ onNavigate }) {
           flex-direction: column;
           align-items: flex-start;
           width: 100%;
-          gap: 7px;
+          gap: 6px;
         }
 
         .field-label {
           display: block;
           width: 100%;
           text-align: left;
-          font-size: 13.5px;
+          font-size: 13px;
           font-weight: 700;
           color: #374151;
-        }
-
-        .email-wrap {
-          width: 100%;
-          height: 46px;
-          border: 1px solid #d1d5db;
-          border-radius: 10px;
-          padding: 0 14px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          background: #f9fafb;
-          transition: all 0.15s;
-        }
-
-        .email-wrap:hover {
-          border-color: #9ca3af;
-        }
-
-        .email-wrap:focus-within {
-          background: #ffffff;
-          border-color: #10b981;
-          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
-        }
-
-        .email-input {
-          flex: 1;
-          min-width: 0;
-          border: none;
-          outline: none;
-          font-size: 14.5px;
-          color: #111827;
-          background: transparent;
-        }
-
-        .email-input::placeholder {
-          color: #9ca3af;
-        }
-
-        .email-domain {
-          font-size: 13.5px;
-          font-weight: 700;
-          color: #4b5563;
-          flex-shrink: 0;
-          margin-left: 8px;
         }
 
         .inline-row {
@@ -404,7 +300,7 @@ export default function SignUpPage({ onNavigate }) {
           border: 1px solid #d1d5db;
           border-radius: 10px;
           padding: 0 14px;
-          font-size: 14.5px;
+          font-size: 14px;
           color: #111827;
           background: #f9fafb;
           transition: all 0.15s;
@@ -427,12 +323,12 @@ export default function SignUpPage({ onNavigate }) {
 
         .send-btn {
           height: 46px;
-          padding: 0 18px;
+          padding: 0 16px;
           border-radius: 10px;
           border: 1px solid #10b981;
           background: #ecfdf5;
           color: #059669;
-          font-size: 13.5px;
+          font-size: 13px;
           font-weight: 700;
           cursor: pointer;
           flex-shrink: 0;
@@ -489,14 +385,14 @@ export default function SignUpPage({ onNavigate }) {
         }
 
         .submit-btn {
-          margin-top: 10px;
+          margin-top: 6px;
           width: 100%;
           height: 50px;
           border: none;
           border-radius: 12px;
           background: #10b981;
           color: #ffffff;
-          font-size: 15.5px;
+          font-size: 15px;
           font-weight: 700;
           cursor: pointer;
           transition: background 0.15s, transform 0.1s;
@@ -516,11 +412,11 @@ export default function SignUpPage({ onNavigate }) {
         }
 
         .card-footer {
-          margin-top: 24px;
-          padding-top: 20px;
+          margin-top: 20px;
+          padding-top: 16px;
           border-top: 1px solid #f1f5f3;
           text-align: center;
-          font-size: 13.5px;
+          font-size: 13px;
           color: #6b7280;
         }
 
@@ -535,12 +431,55 @@ export default function SignUpPage({ onNavigate }) {
           text-underline-offset: 3px;
         }
 
+        html[data-theme="dark"] .web-auth-root {
+          background: radial-gradient(circle at 50% 0%, #064e3b 0%, #0b1120 55%, #0b1120 100%);
+          color: #f1f5f9;
+        }
+        html[data-theme="dark"] .footer-link {
+          color: #34d399;
+        }
+        html[data-theme="dark"] .card-subtitle,
+        html[data-theme="dark"] .card-footer {
+          color: #94a3b8;
+        }
+        html[data-theme="dark"] .signup-card {
+          background: #131c31;
+          border-color: #1e293b;
+        }
+        html[data-theme="dark"] .card-title {
+          color: #f8fafc;
+        }
+        html[data-theme="dark"] .field-label {
+          color: #cbd5e1;
+        }
+        html[data-theme="dark"] .web-input {
+          background: #0f172a;
+          border-color: #334155;
+          color: #f8fafc;
+        }
+        html[data-theme="dark"] .send-btn {
+          background: rgba(16, 185, 129, 0.14);
+          border-color: #34d399;
+          color: #6ee7b7;
+        }
+        html[data-theme="dark"] .card-footer {
+          border-top-color: #1e293b;
+        }
+
+        @media (max-width: 1440px) {
+          .web-main {
+            padding-left: 56px;
+            padding-right: 56px;
+          }
+        }
+
         @media (max-width: 640px) {
-          .header-hint {
-            display: none;
+          .web-main {
+            padding-left: 20px;
+            padding-right: 20px;
           }
           .signup-card {
-            padding: 32px 24px;
+            padding: 24px 20px;
           }
           .form-grid-2 {
             grid-template-columns: 1fr;
@@ -548,107 +487,36 @@ export default function SignUpPage({ onNavigate }) {
         }
       `}</style>
 
-      <header className="web-header">
-        <div className="web-header-inner">
-          <button
-            type="button"
-            className="brand-btn"
-            onClick={() => onNavigate && onNavigate("main")}
-          >
-            <svg width="34" height="34" viewBox="0 0 72 72" fill="none">
-              <rect
-                x="8"
-                y="14"
-                width="48"
-                height="46"
-                rx="12"
-                transform="rotate(-6 8 14)"
-                fill="#10b981"
-              />
-              <rect
-                x="14"
-                y="24"
-                width="37"
-                height="29"
-                rx="6"
-                transform="rotate(-6 14 24)"
-                fill="#ffffff"
-              />
-              <rect
-                x="20"
-                y="8"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-6 20 8)"
-                fill="#059669"
-              />
-              <rect
-                x="39"
-                y="6"
-                width="6"
-                height="12"
-                rx="3"
-                transform="rotate(-6 39 6)"
-                fill="#059669"
-              />
-              <circle
-                cx="55"
-                cy="54"
-                r="13"
-                fill="#34d399"
-                stroke="#ffffff"
-                strokeWidth="3.5"
-              />
-              <path
-                d="M50 54L53.5 57.5L60.5 50.5"
-                stroke="#ffffff"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="brand-name">하루잇</span>
-          </button>
-
-          <div className="header-actions">
-            <span className="header-hint">이미 계정이 있으신가요?</span>
-            <button
-              type="button"
-              className="header-login-btn"
-              onClick={() => onNavigate && onNavigate("login")}
-            >
-              로그인
-            </button>
-          </div>
-        </div>
-      </header>
-
       <main className="web-main">
         <div className="signup-card">
           <div className="card-header">
-            <span className="card-badge">GSM 계정 가입</span>
-            <h1 className="card-title">하루잇 회원가입</h1>
+            <h1 className="card-title">회원가입</h1>
             <p className="card-subtitle">
-              학교 이메일 인증 후 바로 나만의 하루 기록을 시작할 수 있어요.
+              이메일 인증 후 바로 나만의 하루 기록을 시작할 수 있어요.
             </p>
           </div>
 
-          <form className="form-stack" onSubmit={handleSubmit}>
+          <form
+            className="form-stack"
+            onSubmit={handleSubmit}
+            autoComplete="off"
+          >
             <div className="field-box">
-              <label className="field-label">이메일</label>
+              <label className="field-label" htmlFor="signup-email">
+                이메일
+              </label>
               <div className="inline-row">
-                <div className="email-wrap">
-                  <input
-                    type="text"
-                    className="email-input"
-                    placeholder="s00000"
-                    value={emailId}
-                    onChange={(e) => setEmailId(e.target.value)}
-                    disabled={isBusy}
-                  />
-                  <span className="email-domain">@gsm.hs.kr</span>
-                </div>
+                <input
+                  id="signup-email"
+                  name="signup-email"
+                  type="email"
+                  autoComplete="off"
+                  className="web-input"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={isBusy}
+                />
                 <button
                   type="button"
                   className="send-btn"
@@ -666,11 +534,15 @@ export default function SignUpPage({ onNavigate }) {
 
             <div className="form-grid-2">
               <div className="field-box">
-                <label className="field-label">인증번호</label>
+                <label className="field-label" htmlFor="signup-code">
+                  인증번호
+                </label>
                 <input
+                  id="signup-code"
+                  name="signup-code"
                   type="text"
+                  autoComplete="one-time-code"
                   className="web-input"
-                  placeholder="000000"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   disabled={isBusy}
@@ -678,9 +550,14 @@ export default function SignUpPage({ onNavigate }) {
               </div>
 
               <div className="field-box">
-                <label className="field-label">이름</label>
+                <label className="field-label" htmlFor="signup-name">
+                  이름
+                </label>
                 <input
+                  id="signup-name"
+                  name="signup-name"
                   type="text"
+                  autoComplete="name"
                   className="web-input"
                   placeholder="이름을 입력하세요"
                   value={name}
@@ -692,9 +569,14 @@ export default function SignUpPage({ onNavigate }) {
 
             <div className="form-grid-2">
               <div className="field-box">
-                <label className="field-label">비밀번호</label>
+                <label className="field-label" htmlFor="signup-password">
+                  비밀번호
+                </label>
                 <input
+                  id="signup-password"
+                  name="signup-password"
                   type="password"
+                  autoComplete="new-password"
                   className="web-input"
                   placeholder="8자 이상 입력"
                   value={password}
@@ -704,9 +586,17 @@ export default function SignUpPage({ onNavigate }) {
               </div>
 
               <div className="field-box">
-                <label className="field-label">비밀번호 확인</label>
+                <label
+                  className="field-label"
+                  htmlFor="signup-password-confirm"
+                >
+                  비밀번호 확인
+                </label>
                 <input
+                  id="signup-password-confirm"
+                  name="signup-password-confirm"
                   type="password"
+                  autoComplete="new-password"
                   className="web-input"
                   placeholder="비밀번호 재입력"
                   value={passwordConfirm}
