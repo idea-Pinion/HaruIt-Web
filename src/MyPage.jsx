@@ -7,8 +7,20 @@ import {
   changeMyPassword,
 } from "./api/user";
 import { getLifetimeReport } from "./api/report";
+import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, setGlobalTheme } from "./App";
 
-export default function MyPage({ onNavigate }) {
+function readInitialTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY)?.trim();
+    if (saved === "dark" || saved === "light") return saved;
+  } catch {
+    // 스토리지 접근 불가 시 무시
+  }
+  const attr = document.documentElement.dataset.theme;
+  return attr === "dark" ? "dark" : "light";
+}
+
+export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
   // 프로필 상태
   const [userName, setUserName] = useState("1100 홍길동");
   const [schoolName, setSchoolName] =
@@ -26,8 +38,8 @@ export default function MyPage({ onNavigate }) {
     caffeineCount: 8,
   });
 
-  // 테마 상태
-  const [themeMode, setThemeMode] = useState("light"); // 'light' | 'dark'
+  // 테마 상태 (App 전역 상태 + localStorage 동기화)
+  const [themeMode, setThemeMode] = useState(() => theme || readInitialTheme());
 
   // 확인 모달 상태: 'withdraw' | 'logout' | 'reset' | null
   const [confirmModal, setConfirmModal] = useState(null);
@@ -43,6 +55,32 @@ export default function MyPage({ onNavigate }) {
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(""), 2500);
+  };
+
+  useEffect(() => {
+    if (theme === "dark" || theme === "light") {
+      setThemeMode(theme);
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const syncTheme = (event) => {
+      const next = event?.detail || readInitialTheme();
+      if (next === "dark" || next === "light") {
+        setThemeMode(next);
+      }
+    };
+    window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, syncTheme);
+  }, []);
+
+  const handleSelectTheme = (nextMode) => {
+    setThemeMode(nextMode);
+    if (typeof onThemeChange === "function") {
+      onThemeChange(nextMode);
+    } else {
+      setGlobalTheme(nextMode);
+    }
   };
 
   useEffect(() => {
@@ -127,7 +165,7 @@ export default function MyPage({ onNavigate }) {
         name: nextName,
         school: nextSchool,
       });
-      const savedName = updated?.name || nextName;
+      const savedName = updated?.nickname || updated?.name || nextName;
       const savedSchool = updated?.school || nextSchool;
       setUserName(savedName);
       setSchoolName(savedSchool);
@@ -192,7 +230,11 @@ export default function MyPage({ onNavigate }) {
   const handleConfirmAction = async () => {
     if (confirmModal === "logout") {
       setConfirmModal(null);
-      if (onNavigate) onNavigate("login");
+      if (typeof onLogout === "function") {
+        onLogout();
+      } else if (onNavigate) {
+        onNavigate("login");
+      }
       return;
     }
 
@@ -201,7 +243,11 @@ export default function MyPage({ onNavigate }) {
       try {
         await deleteMyAccount();
         setConfirmModal(null);
-        if (onNavigate) onNavigate("login");
+        if (typeof onLogout === "function") {
+          onLogout();
+        } else if (onNavigate) {
+          onNavigate("login");
+        }
       } catch (err) {
         console.error("회원 탈퇴 에러:", err);
         showToast(err?.message || "회원 탈퇴 처리에 실패했어요.");
@@ -243,7 +289,7 @@ export default function MyPage({ onNavigate }) {
       <style>{`
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 
-        * {
+        *, *::before, *::after {
           box-sizing: border-box;
           margin: 0;
           padding: 0;
@@ -256,6 +302,13 @@ export default function MyPage({ onNavigate }) {
           background-color: #f8faf9;
           color: #0f172a;
           -webkit-font-smoothing: antialiased;
+        }
+
+        html[data-theme="dark"],
+        html[data-theme="dark"] body,
+        html[data-theme="dark"] #root {
+          background-color: #0b1120;
+          color: #f1f5f9;
         }
 
         .app-root {
@@ -290,9 +343,11 @@ export default function MyPage({ onNavigate }) {
           box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 20px rgba(15, 23, 42, 0.025);
           transition: background-color 0.2s, border-color 0.2s;
         }
-        .dark-theme .web-card {
+        .dark-theme .web-card,
+        html[data-theme="dark"] .web-card {
           background: #131c31;
           border-color: #1e293b;
+          color: #f8fafc;
           box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
         }
 
@@ -335,7 +390,8 @@ export default function MyPage({ onNavigate }) {
           flex-shrink: 0;
           color: #059669;
         }
-        .dark-theme .avatar-circle {
+        .dark-theme .avatar-circle,
+        html[data-theme="dark"] .avatar-circle {
           background: rgba(78, 203, 150, 0.14);
           border-color: rgba(78, 203, 150, 0.4);
           color: #4ecb96;
@@ -360,6 +416,11 @@ export default function MyPage({ onNavigate }) {
           font-size: 22px;
           font-weight: 800;
           letter-spacing: -0.4px;
+          color: #0f172a;
+        }
+        .dark-theme .profile-name,
+        html[data-theme="dark"] .profile-name {
+          color: #f8fafc;
         }
 
         .school-badge {
@@ -374,7 +435,8 @@ export default function MyPage({ onNavigate }) {
           font-size: 12.5px;
           font-weight: 700;
         }
-        .dark-theme .school-badge {
+        .dark-theme .school-badge,
+        html[data-theme="dark"] .school-badge {
           background: rgba(78, 203, 150, 0.12);
           border-color: rgba(78, 203, 150, 0.3);
           color: #6ee7b7;
@@ -385,7 +447,8 @@ export default function MyPage({ onNavigate }) {
           color: #64748b;
           font-weight: 500;
         }
-        .dark-theme .profile-email {
+        .dark-theme .profile-email,
+        html[data-theme="dark"] .profile-email {
           color: #94a3b8;
         }
 
@@ -410,12 +473,14 @@ export default function MyPage({ onNavigate }) {
           border-color: #94a3b8;
           color: #0f172a;
         }
-        .dark-theme .outline-btn {
+        .dark-theme .outline-btn,
+        html[data-theme="dark"] .outline-btn {
           background: #1e293b;
           border-color: #334155;
           color: #e2e8f0;
         }
-        .dark-theme .outline-btn:hover:not(:disabled) {
+        .dark-theme .outline-btn:hover:not(:disabled),
+        html[data-theme="dark"] .outline-btn:hover:not(:disabled) {
           background: #273549;
         }
 
@@ -444,7 +509,8 @@ export default function MyPage({ onNavigate }) {
           font-weight: 700;
           color: #64748b;
         }
-        .dark-theme .kpi-label {
+        .dark-theme .kpi-label,
+        html[data-theme="dark"] .kpi-label {
           color: #94a3b8;
         }
 
@@ -458,7 +524,8 @@ export default function MyPage({ onNavigate }) {
           align-items: center;
           justify-content: center;
         }
-        .dark-theme .kpi-icon-box {
+        .dark-theme .kpi-icon-box,
+        html[data-theme="dark"] .kpi-icon-box {
           background: rgba(78, 203, 150, 0.14);
           color: #4ecb96;
         }
@@ -474,12 +541,21 @@ export default function MyPage({ onNavigate }) {
           font-weight: 800;
           letter-spacing: -0.8px;
           font-variant-numeric: tabular-nums;
+          color: #0f172a;
+        }
+        .dark-theme .kpi-number,
+        html[data-theme="dark"] .kpi-number {
+          color: #f8fafc;
         }
 
         .kpi-unit {
           font-size: 15px;
           font-weight: 700;
           color: #64748b;
+        }
+        .dark-theme .kpi-unit,
+        html[data-theme="dark"] .kpi-unit {
+          color: #cbd5e1;
         }
 
         .kpi-progress-track {
@@ -489,7 +565,8 @@ export default function MyPage({ onNavigate }) {
           background: #f1f5f9;
           overflow: hidden;
         }
-        .dark-theme .kpi-progress-track {
+        .dark-theme .kpi-progress-track,
+        html[data-theme="dark"] .kpi-progress-track {
           background: #1e293b;
         }
 
@@ -525,13 +602,19 @@ export default function MyPage({ onNavigate }) {
           padding-bottom: 12px;
           border-bottom: 1px solid #f1f5f9;
         }
-        .dark-theme .panel-header {
+        .dark-theme .panel-header,
+        html[data-theme="dark"] .panel-header {
           border-bottom-color: #1e293b;
         }
 
         .panel-title {
           font-size: 16px;
           font-weight: 800;
+          color: #0f172a;
+        }
+        .dark-theme .panel-title,
+        html[data-theme="dark"] .panel-title {
+          color: #f8fafc;
         }
 
         .panel-desc {
@@ -539,7 +622,8 @@ export default function MyPage({ onNavigate }) {
           color: #64748b;
           margin-top: 3px;
         }
-        .dark-theme .panel-desc {
+        .dark-theme .panel-desc,
+        html[data-theme="dark"] .panel-desc {
           color: #94a3b8;
         }
 
@@ -554,13 +638,19 @@ export default function MyPage({ onNavigate }) {
         .setting-row + .setting-row {
           border-top: 1px solid #f8fafc;
         }
-        .dark-theme .setting-row + .setting-row {
+        .dark-theme .setting-row + .setting-row,
+        html[data-theme="dark"] .setting-row + .setting-row {
           border-top-color: #1e293b;
         }
 
         .setting-info-title {
           font-size: 14.5px;
           font-weight: 700;
+          color: #0f172a;
+        }
+        .dark-theme .setting-info-title,
+        html[data-theme="dark"] .setting-info-title {
+          color: #f8fafc;
         }
 
         .setting-info-sub {
@@ -568,7 +658,8 @@ export default function MyPage({ onNavigate }) {
           color: #64748b;
           margin-top: 2px;
         }
-        .dark-theme .setting-info-sub {
+        .dark-theme .setting-info-sub,
+        html[data-theme="dark"] .setting-info-sub {
           color: #94a3b8;
         }
 
@@ -579,7 +670,8 @@ export default function MyPage({ onNavigate }) {
           border-radius: 10px;
           border: 1px solid #e2e8f0;
         }
-        .dark-theme .segmented-control {
+        .dark-theme .segmented-control,
+        html[data-theme="dark"] .segmented-control {
           background: #0b1120;
           border-color: #334155;
         }
@@ -601,7 +693,8 @@ export default function MyPage({ onNavigate }) {
           color: #0f172a;
           box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
         }
-        .dark-theme .segment-btn.active {
+        .dark-theme .segment-btn.active,
+        html[data-theme="dark"] .segment-btn.active {
           background: #4ecb96;
           color: #064e3b;
         }
@@ -624,12 +717,14 @@ export default function MyPage({ onNavigate }) {
           color: #ffffff;
           border-color: #e11d48;
         }
-        .dark-theme .danger-ghost-btn {
+        .dark-theme .danger-ghost-btn,
+        html[data-theme="dark"] .danger-ghost-btn {
           background: rgba(225, 29, 72, 0.14);
           border-color: rgba(225, 29, 72, 0.35);
           color: #fda4af;
         }
-        .dark-theme .danger-ghost-btn:hover:not(:disabled) {
+        .dark-theme .danger-ghost-btn:hover:not(:disabled),
+        html[data-theme="dark"] .danger-ghost-btn:hover:not(:disabled) {
           background: #e11d48;
           color: #ffffff;
         }
@@ -650,6 +745,12 @@ export default function MyPage({ onNavigate }) {
           font-size: 14px;
           background: #ffffff;
           color: #0f172a;
+        }
+        .dark-theme .web-input,
+        html[data-theme="dark"] .web-input {
+          background: #0f172a;
+          border-color: #334155;
+          color: #f8fafc;
         }
         .web-input:focus {
           outline: none;
@@ -695,6 +796,12 @@ export default function MyPage({ onNavigate }) {
           box-shadow: 0 20px 44px rgba(0, 0, 0, 0.18);
           text-align: left;
         }
+        .dark-theme .modal-card,
+        html[data-theme="dark"] .modal-card {
+          background: #131c31;
+          border: 1px solid #1e293b;
+          color: #f8fafc;
+        }
 
         .modal-title {
           font-size: 18px;
@@ -706,6 +813,10 @@ export default function MyPage({ onNavigate }) {
           color: #475569;
           line-height: 1.5;
           margin-top: 8px;
+        }
+        .dark-theme .modal-desc,
+        html[data-theme="dark"] .modal-desc {
+          color: #cbd5e1;
         }
 
         .modal-actions {
@@ -729,6 +840,10 @@ export default function MyPage({ onNavigate }) {
           color: #334155;
           margin-bottom: 6px;
         }
+        .dark-theme .pw-label,
+        html[data-theme="dark"] .pw-label {
+          color: #cbd5e1;
+        }
 
         .pw-input {
           width: 100%;
@@ -737,6 +852,14 @@ export default function MyPage({ onNavigate }) {
           border-radius: 10px;
           border: 1px solid #cbd5e1;
           font-size: 14px;
+          background: #ffffff;
+          color: #0f172a;
+        }
+        .dark-theme .pw-input,
+        html[data-theme="dark"] .pw-input {
+          background: #0f172a;
+          border-color: #334155;
+          color: #f8fafc;
         }
         .pw-input:focus {
           outline: none;
@@ -995,7 +1118,7 @@ export default function MyPage({ onNavigate }) {
                   className={`segment-btn ${
                     themeMode === "light" ? "active" : ""
                   }`}
-                  onClick={() => setThemeMode("light")}
+                  onClick={() => handleSelectTheme("light")}
                 >
                   라이트 모드
                 </button>
@@ -1004,7 +1127,7 @@ export default function MyPage({ onNavigate }) {
                   className={`segment-btn ${
                     themeMode === "dark" ? "active" : ""
                   }`}
-                  onClick={() => setThemeMode("dark")}
+                  onClick={() => handleSelectTheme("dark")}
                 >
                   다크모드
                 </button>
@@ -1141,82 +1264,72 @@ export default function MyPage({ onNavigate }) {
 
       {passwordModal && (
         <div className="modal-backdrop" onClick={() => setPasswordModal(null)}>
-          <form
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handlePasswordSubmit}
-          >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">
               {passwordModal === "screenLock"
-                ? "화면 비밀 번호 설정"
-                : "비밀번호 재설정"}
+                ? "화면 잠금 비밀번호 설정"
+                : "비밀번호 변경"}
             </h3>
-            <p className="modal-desc">
-              안전한 계정 보호를 위해 기존 비밀번호와 새 비밀번호를 입력해
-              주세요.
-            </p>
-
-            <div className="pw-field-group">
-              <div>
-                <label className="pw-label">기존 비밀 번호</label>
-                <input
-                  type="password"
-                  className="pw-input"
-                  placeholder="현재 비밀번호 입력"
-                  value={oldPw}
-                  onChange={(e) => setOldPw(e.target.value)}
-                />
+            <form onSubmit={handlePasswordSubmit}>
+              <div className="pw-field-group">
+                <div>
+                  <label className="pw-label">현재 비밀번호</label>
+                  <input
+                    type="password"
+                    className="pw-input"
+                    value={oldPw}
+                    onChange={(e) => setOldPw(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="pw-label">새 비밀번호</label>
+                  <input
+                    type="password"
+                    className="pw-input"
+                    value={newPw}
+                    onChange={(e) => setNewPw(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="pw-label">새 비밀번호 확인</label>
+                  <input
+                    type="password"
+                    className="pw-input"
+                    value={confirmPw}
+                    onChange={(e) => setConfirmPw(e.target.value)}
+                  />
+                </div>
+                {pwError && (
+                  <p
+                    style={{
+                      color: "#e11d48",
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {pwError}
+                  </p>
+                )}
               </div>
-
-              <div>
-                <label className="pw-label">새 비밀 번호</label>
-                <input
-                  type="password"
-                  className="pw-input"
-                  placeholder="새 비밀번호 입력"
-                  value={newPw}
-                  onChange={(e) => setNewPw(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="pw-label">새 비밀 번호 확인</label>
-                <input
-                  type="password"
-                  className="pw-input"
-                  placeholder="새 비밀번호 다시 입력"
-                  value={confirmPw}
-                  onChange={(e) => setConfirmPw(e.target.value)}
-                />
-              </div>
-
-              {pwError && (
-                <p
-                  style={{ fontSize: 12.5, color: "#e11d48", fontWeight: 600 }}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="outline-btn"
+                  disabled={isSubmitting}
+                  onClick={() => setPasswordModal(null)}
                 >
-                  {pwError}
-                </p>
-              )}
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="outline-btn"
-                disabled={isSubmitting}
-                onClick={() => setPasswordModal(null)}
-              >
-                취소
-              </button>
-              <button
-                type="submit"
-                className="mint-primary-btn"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? "처리 중..." : "완료"}
-              </button>
-            </div>
-          </form>
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="mint-primary-btn"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "저장 중..." : "저장하기"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

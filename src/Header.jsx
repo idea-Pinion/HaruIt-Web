@@ -56,6 +56,12 @@ export default function Header({ activeNav = "record", onNavigate }) {
           display: flex;
           justify-content: center;
           padding: 0 32px;
+          transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+
+        html[data-theme="dark"] .gnb-bar {
+          background: #0f172a;
+          border-bottom-color: #1e293b;
         }
 
         .gnb-inner {
@@ -114,9 +120,21 @@ export default function Header({ activeNav = "record", onNavigate }) {
           color: #0f172a;
         }
 
+        html[data-theme="dark"] .gnb-nav-btn {
+          color: #94a3b8;
+        }
+
+        html[data-theme="dark"] .gnb-nav-btn:hover {
+          color: #f8fafc;
+        }
+
         .gnb-nav-btn.active {
           color: #2eb880;
           font-weight: 700;
+        }
+
+        html[data-theme="dark"] .gnb-nav-btn.active {
+          color: #4ecb96;
         }
 
         .gnb-nav-btn.active::after {
@@ -147,6 +165,12 @@ export default function Header({ activeNav = "record", onNavigate }) {
           animation: dropdownFadeIn 0.14s ease-out;
         }
 
+        html[data-theme="dark"] .gnb-dropdown-card {
+          background: #131c31;
+          border-color: #1e293b;
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+        }
+
         @keyframes dropdownFadeIn {
           from {
             opacity: 0;
@@ -167,12 +191,21 @@ export default function Header({ activeNav = "record", onNavigate }) {
           border-bottom: 1px solid #e5e7eb;
         }
 
+        html[data-theme="dark"] .dropdown-header-title {
+          color: #f1f5f9;
+          border-bottom-color: #1e293b;
+        }
+
         .dropdown-item-list {
           display: flex;
           flex-direction: column;
           gap: 4px;
           padding-bottom: 10px;
           border-bottom: 1px solid #e5e7eb;
+        }
+
+        html[data-theme="dark"] .dropdown-item-list {
+          border-bottom-color: #1e293b;
         }
 
         .dropdown-item-btn {
@@ -194,6 +227,10 @@ export default function Header({ activeNav = "record", onNavigate }) {
           background: #f0fdf7;
         }
 
+        html[data-theme="dark"] .dropdown-item-btn:hover {
+          background: rgba(78, 203, 150, 0.12);
+        }
+
         .dropdown-item-ko {
           font-size: 15px;
           font-weight: 600;
@@ -201,9 +238,17 @@ export default function Header({ activeNav = "record", onNavigate }) {
           line-height: 1.3;
         }
 
+        html[data-theme="dark"] .dropdown-item-ko {
+          color: #e2e8f0;
+        }
+
         .dropdown-item-btn:hover .dropdown-item-ko {
           color: #059669;
           font-weight: 700;
+        }
+
+        html[data-theme="dark"] .dropdown-item-btn:hover .dropdown-item-ko {
+          color: #4ecb96;
         }
 
         .dropdown-item-en {
@@ -230,6 +275,16 @@ export default function Header({ activeNav = "record", onNavigate }) {
 
         .gnb-my-pill:hover {
           background: #dcfce7;
+        }
+
+        html[data-theme="dark"] .gnb-my-pill {
+          background: rgba(78, 203, 150, 0.14);
+          border-color: rgba(78, 203, 150, 0.35);
+          color: #6ee7b7;
+        }
+
+        html[data-theme="dark"] .gnb-my-pill:hover {
+          background: rgba(78, 203, 150, 0.24);
         }
       `}</style>
 

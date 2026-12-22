@@ -31,12 +31,18 @@ export async function getMyProfile() {
   return parseResponse(response, "내 정보를 불러오지 못했어요.");
 }
 
-export async function updateMyProfile(payload) {
+export async function updateMyProfile(payload = {}) {
+  const normalizedPayload = {
+    ...payload,
+    nickname: payload.nickname ?? payload.name,
+  };
+  delete normalizedPayload.name;
+
   const response = await fetch(`${BASE_URL}/api/users/me`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(normalizedPayload),
   });
   return parseResponse(response, "내 정보 수정에 실패했어요.");
 }

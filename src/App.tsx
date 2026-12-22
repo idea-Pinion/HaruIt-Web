@@ -27,6 +27,8 @@ type PageKey =
   | "condition"
   | "my";
 
+export type ThemeMode = "light" | "dark";
+
 const VALID_PAGES: PageKey[] = [
   "login",
   "signup",
@@ -41,6 +43,8 @@ const VALID_PAGES: PageKey[] = [
 ];
 
 const PAGE_STORAGE_KEY = "haruit_current_page";
+export const THEME_STORAGE_KEY = "haruit_theme";
+export const THEME_CHANGE_EVENT = "haruit:theme-change";
 
 function isLoggedIn(): boolean {
   try {
@@ -62,13 +66,56 @@ function getSavedPage(): PageKey {
   return "main";
 }
 
+function getSavedTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY)?.trim();
+    if (saved === "dark" || saved === "light") {
+      return saved;
+    }
+  } catch {
+    // 스토리지 접근 불가 시 무시
+  }
+  return "light";
+}
+
+function applyThemeToDocument(theme: ThemeMode) {
+  try {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
+  } catch {
+    // DOM 접근 불가 시 무시
+  }
+}
+
+export function setGlobalTheme(theme: ThemeMode) {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // 스토리지 접근 불가 시 무시
+  }
+  applyThemeToDocument(theme);
+  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }));
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const initial = getSavedTheme();
+    applyThemeToDocument(initial);
+    return initial;
+  });
+
   const [currentPage, setCurrentPage] = useState<PageKey>(() => {
     if (!isLoggedIn()) {
       return "login";
     }
     return getSavedPage();
   });
+
+  const handleThemeChange = (nextTheme: ThemeMode) => {
+    setTheme(nextTheme);
+    setGlobalTheme(nextTheme);
+  };
 
   const handleNavigate = (target: string) => {
     const cleanTarget = target?.trim() as PageKey;
@@ -109,6 +156,36 @@ export default function App() {
     }
     setCurrentPage("login");
   };
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onThemeChange = (event: Event) => {
+      const customEvent = event as CustomEvent<ThemeMode>;
+      const next = customEvent.detail ?? getSavedTheme();
+      if (next === "dark" || next === "light") {
+        setTheme(next);
+        applyThemeToDocument(next);
+      }
+    };
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === THEME_STORAGE_KEY) {
+        const next = getSavedTheme();
+        setTheme(next);
+        applyThemeToDocument(next);
+      }
+    };
+
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -153,30 +230,87 @@ export default function App() {
       );
 
     case "main":
-      return <MainPage onNavigate={handleNavigate} onLogout={handleLogout} />;
+      return (
+        <MainPage
+          onNavigate={handleNavigate}
+          onLogout={handleLogout}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "sleep":
-      return <SleepPage onNavigate={handleNavigate} />;
+      return (
+        <SleepPage
+          onNavigate={handleNavigate}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "study":
-      return <StudyPage onNavigate={handleNavigate} />;
+      return (
+        <StudyPage
+          onNavigate={handleNavigate}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "life":
-      return <LifePage onNavigate={handleNavigate} />;
+      return (
+        <LifePage
+          onNavigate={handleNavigate}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "weekly":
-      return <WeeklyPage onNavigate={handleNavigate} />;
+      return (
+        <WeeklyPage
+          onNavigate={handleNavigate}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "last":
-      return <LastPage onNavigate={handleNavigate} />;
+      return (
+        <LastPage
+          onNavigate={handleNavigate}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "condition":
-      return <ConditionPage onNavigate={handleNavigate} />;
+      return (
+        <ConditionPage
+          onNavigate={handleNavigate}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     case "my":
-      return <MyPage onNavigate={handleNavigate} onLogout={handleLogout} />;
+      return (
+        <MyPage
+          onNavigate={handleNavigate}
+          onLogout={handleLogout}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
 
     default:
-      return <MainPage onNavigate={handleNavigate} onLogout={handleLogout} />;
+      return (
+        <MainPage
+          onNavigate={handleNavigate}
+          onLogout={handleLogout}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      );
   }
 }
