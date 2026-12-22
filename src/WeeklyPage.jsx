@@ -1,6 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Header from "./Header";
-import { getWeeklyReport, getWeeklyReportComment } from "./api/report";
+import {
+  getWeeklyReport,
+  getWeeklyReportComment,
+  getRangeReport,
+} from "./api/report";
+import { getRecentSleepDate } from "./api/sleep";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -38,29 +43,68 @@ function getCurrentWeekStart() {
   return formatLocalDate(monday);
 }
 
-function formatSleepAvg(totalMinutes) {
-  if (!totalMinutes) return "0시간 0분";
-  const avgMins = Math.round(totalMinutes / 7);
-  const h = Math.floor(avgMins / 60);
-  const m = avgMins % 60;
-  return `${h}시간 ${m}분`;
+// 서버 summary.avgSleepMinutes는 "기록이 있는 날"의 평균이다 (7로 나누지 않는다)
+function formatSleepAvg(avgMinutes) {
+  if (!avgMinutes) return "0시간 0분";
+  const mins = Math.round(avgMinutes);
+  return `${Math.floor(mins / 60)}시간 ${mins % 60}분`;
 }
 
+// 학습은 기간 총합을 7일로 나눈 하루 평균
 function formatStudyAvg(totalMinutes) {
   if (!totalMinutes) return "0.0시간";
-  const avgHours = totalMinutes / 7 / 60;
-  return `${avgHours.toFixed(1)}시간`;
+  return `${(totalMinutes / 7 / 60).toFixed(1)}시간`;
+}
+
+function addDays(dateObj, days) {
+  const d = new Date(dateObj);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+const KO_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+// 오늘이 속한 달의 몇 주차인지 (getWeekStartFromSelection과 같은 기준: 1일부터 7일 단위)
+function getCurrentSelection() {
+  const now = new Date();
+  return {
+    year: String(now.getFullYear()),
+    month: String(now.getMonth() + 1),
+    week: String(Math.min(5, Math.floor((now.getDate() - 1) / 7) + 1)),
+  };
 }
 
 function SmoothAreaChart({
   title,
   badge,
   data,
+  labels = DAYS,
   strokeColor = "#4ecb96",
   fillId,
   maxVal = 12,
   unit = "h",
+  highlightIdx = [],
 }) {
+  // 직전 데이터와 비교해 값이 바뀐 점을 강조한다 (예: 방금 입력한 수면)
+  // 같은 기간(라벨이 같을 때)에서만 비교한다. 기간을 바꾼 건 "값이 바뀐 것"이 아니다
+  const prevRef = useRef({ period: null, data: null });
+  const [changedIdx, setChangedIdx] = useState([]);
+  const dataKey = (data || []).join(",");
+  const periodKey = labels.join("|");
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    const samePeriod = prev.period === periodKey;
+    const hadData = prev.data && prev.data.some((v) => v > 0);
+    setChangedIdx(
+      samePeriod && hadData
+        ? (data || []).map((v, i) => (v !== prev.data[i] ? i : -1)).filter((i) => i >= 0)
+        : [],
+    );
+    prevRef.current = { period: periodKey, data: data ? [...data] : null };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataKey, periodKey]);
+
   const width = 520;
   const height = 210;
   const padLeft = 36;
@@ -107,6 +151,8 @@ function SmoothAreaChart({
 
       <div className="chart-box">
         <svg
+          key={`${periodKey}#${dataKey}`}
+          className="area-chart"
           viewBox={`0 0 ${width} ${height}`}
           style={{ width: "100%", height: "auto", display: "block" }}
         >
@@ -143,9 +189,11 @@ function SmoothAreaChart({
             );
           })}
 
-          <path d={areaPath} fill={`url(#${fillId})`} />
+          <path className="chart-area" d={areaPath} fill={`url(#${fillId})`} />
           <path
+            className="chart-line"
             d={linePath}
+            pathLength="1"
             fill="none"
             stroke={strokeColor}
             strokeWidth="2.8"
@@ -153,8 +201,44 @@ function SmoothAreaChart({
           />
 
           {points.map((p, i) => (
-            <g key={DAYS[i]}>
+            <g key={`${labels[i]}-${i}`}>
+              {(changedIdx.includes(i) || highlightIdx.includes(i)) && (
+                <>
+                  <circle
+                    className="chart-dot-ring"
+                    cx={p.x}
+                    cy={p.y}
+                    r="5"
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth="2"
+                  />
+                  <g className="chart-value-tag" style={{ "--i": i }}>
+                    <rect
+                      x={p.x - 24}
+                      y={Math.max(2, p.y - 34)}
+                      width="48"
+                      height="22"
+                      rx="11"
+                      fill={strokeColor}
+                    />
+                    <text
+                      x={p.x}
+                      y={Math.max(2, p.y - 34) + 15}
+                      fontSize="12"
+                      fontWeight="700"
+                      fill="#ffffff"
+                      textAnchor="middle"
+                    >
+                      {p.val}
+                      {unit}
+                    </text>
+                  </g>
+                </>
+              )}
               <circle
+                className="chart-dot"
+                style={{ "--i": i }}
                 cx={p.x}
                 cy={p.y}
                 r="4"
@@ -170,7 +254,7 @@ function SmoothAreaChart({
                 fill="#64748b"
                 textAnchor="middle"
               >
-                {DAYS[i]}
+                {labels[i]}
               </text>
             </g>
           ))}
@@ -181,19 +265,55 @@ function SmoothAreaChart({
 }
 
 export default function WeeklyPage({ onNavigate }) {
-  const [year, setYear] = useState("2026");
-  const [month, setMonth] = useState("12");
-  const [week, setWeek] = useState("4");
+  const initialSel = getCurrentSelection();
+  const [year, setYear] = useState(initialSel.year);
+  const [month, setMonth] = useState(initialSel.month);
+  const [week, setWeek] = useState(initialSel.week);
 
+  // recent: 오늘까지 최근 7일 (요일과 상관없이 7칸이 찬다, 시연 기본) / week: 월~일 주간
+  const [mode, setMode] = useState("recent");
   const [isLoading, setIsLoading] = useState(false);
-  const [label, setLabel] = useState("이번 주 리포트");
+  const [label, setLabel] = useState("최근 7일");
+  const [chartLabels, setChartLabels] = useState(DAYS);
   const [studyHours, setStudyHours] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [sleepHours, setSleepHours] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [avgStudy, setAvgStudy] = useState("0.0시간");
   const [avgSleep, setAvgSleep] = useState("0시간 0분");
+  const [aiTitle, setAiTitle] = useState("AI 분석 코멘트");
+  // 방금 기록한 수면이 차트의 몇 번째 칸인지 (없으면 빈 배열)
+  const [sleepHighlight, setSleepHighlight] = useState([]);
   const [aiComment, setAiComment] = useState(
     "주간 AI 분석 코멘트를 불러오는 중입니다...",
   );
+
+  // 리포트 응답(days, summary)을 차트·KPI 상태로 옮긴다. dates: 차트 7칸에 대응하는 날짜
+  const applyReport = (report, dates) => {
+    const byDate = new Map(
+      (Array.isArray(report?.days) ? report.days : []).map((d) => [d.date, d]),
+    );
+    const sStudy = dates.map((date) =>
+      Number(((byDate.get(date)?.studyMinutes || 0) / 60).toFixed(1)),
+    );
+    const sSleep = dates.map((date) =>
+      Number(((byDate.get(date)?.sleepMinutes || 0) / 60).toFixed(1)),
+    );
+    const totalStudy =
+      report?.summary?.totalStudyMinutes ??
+      dates.reduce((acc, date) => acc + (byDate.get(date)?.studyMinutes || 0), 0);
+
+    const recentDate = getRecentSleepDate();
+    const recentIdx = recentDate ? dates.indexOf(recentDate) : -1;
+    setSleepHighlight(recentIdx >= 0 && sSleep[recentIdx] > 0 ? [recentIdx] : []);
+
+    setStudyHours(sStudy);
+    setSleepHours(sSleep);
+    setAvgStudy(formatStudyAvg(totalStudy));
+    setAvgSleep(formatSleepAvg(report?.summary?.avgSleepMinutes));
+  };
+
+  const applyComment = (commentRes, emptyText) => {
+    setAiComment(commentRes?.comment ? commentRes.comment : emptyText);
+  };
 
   const fetchWeeklyData = async (weekStart) => {
     setIsLoading(true);
@@ -205,42 +325,17 @@ export default function WeeklyPage({ onNavigate }) {
 
       if (reportRes) {
         setLabel(`${reportRes.weekStart} ~ ${reportRes.weekEnd}`);
-
-        const daysArr = Array.isArray(reportRes.days) ? reportRes.days : [];
-        const sStudy = Array(7).fill(0);
-        const sSleep = Array(7).fill(0);
-
-        let sumStudyMins = 0;
-        let sumSleepMins = 0;
-
-        daysArr.forEach((d, idx) => {
-          if (idx < 7) {
-            const st = d.studyMinutes || 0;
-            const sl = d.sleepMinutes || 0;
-            sumStudyMins += st;
-            sumSleepMins += sl;
-            sStudy[idx] = Number((st / 60).toFixed(1));
-            sSleep[idx] = Number((sl / 60).toFixed(1));
-          }
-        });
-
-        setStudyHours(sStudy);
-        setSleepHours(sSleep);
-        setAvgStudy(
-          formatStudyAvg(reportRes.summary?.studyMinutes || sumStudyMins),
-        );
-        setAvgSleep(
-          formatSleepAvg(reportRes.summary?.sleepMinutes || sumSleepMins),
-        );
+        const monday = new Date(`${reportRes.weekStart}T00:00:00`);
+        const dates = DAYS.map((_, i) => formatLocalDate(addDays(monday, i)));
+        setChartLabels(DAYS);
+        applyReport(reportRes, dates);
       }
 
-      if (commentRes && commentRes.comment) {
-        setAiComment(commentRes.comment);
-      } else {
-        setAiComment(
-          "아직 해당 주차에 생성된 AI 분석 코멘트가 없습니다. 수면·공부·카페인 기록이 쌓이면 자동으로 분석해 드려요!",
-        );
-      }
+      setAiTitle("AI 분석 코멘트");
+      applyComment(
+        commentRes,
+        "아직 해당 주차에 생성된 AI 분석 코멘트가 없습니다. 수면·공부·카페인 기록이 쌓이면 자동으로 분석해 드려요!",
+      );
     } catch (err) {
       console.error("주간 리포트 조회 에러:", err);
       setAiComment("주간 리포트 데이터를 불러오지 못했어요.");
@@ -249,14 +344,64 @@ export default function WeeklyPage({ onNavigate }) {
     }
   };
 
+  // 최근 7일 그래프 + 지난주 AI 코멘트 (지난주는 이미 끝난 주라 코멘트가 바뀌지 않고 캐시돼 빠르다)
+  const fetchRecentData = async () => {
+    setIsLoading(true);
+    try {
+      const today = new Date();
+      const fromDate = addDays(today, -6);
+      const dates = Array.from({ length: 7 }, (_, i) =>
+        formatLocalDate(addDays(fromDate, i)),
+      );
+      const lastWeekStart = formatLocalDate(
+        addDays(new Date(`${getCurrentWeekStart()}T00:00:00`), -7),
+      );
+
+      const [rangeRes, commentRes] = await Promise.all([
+        getRangeReport(dates[0], dates[6]),
+        getWeeklyReportComment(lastWeekStart).catch(() => null),
+      ]);
+
+      setLabel(`최근 7일 (${dates[0].slice(5).replace("-", "/")} ~ ${dates[6].slice(5).replace("-", "/")})`);
+      setChartLabels(
+        dates.map((date, i) => {
+          const d = new Date(`${date}T00:00:00`);
+          return i === 6 ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}(${KO_WEEKDAYS[d.getDay()]})`;
+        }),
+      );
+      applyReport(rangeRes, dates);
+
+      setAiTitle("AI 분석 코멘트 · 지난주");
+      applyComment(
+        commentRes,
+        "지난주 기록이 쌓이면 AI가 한 주를 분석해 드려요!",
+      );
+    } catch (err) {
+      console.error("최근 7일 리포트 조회 에러:", err);
+      setAiComment("리포트 데이터를 불러오지 못했어요.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    fetchWeeklyData(getCurrentWeekStart());
+    fetchRecentData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSearch = () => {
-    const selectedWeekStart = getWeekStartFromSelection(year, month, week);
-    fetchWeeklyData(selectedWeekStart);
+  const handleModeChange = (nextMode) => {
+    if (nextMode === mode || isLoading) return;
+    setMode(nextMode);
+    if (nextMode === "recent") fetchRecentData();
+    else fetchWeeklyData(getWeekStartFromSelection(year, month, week));
   };
+
+  const handleSearch = () => {
+    setMode("week");
+    fetchWeeklyData(getWeekStartFromSelection(year, month, week));
+  };
+
+  const yearOptions = [Number(initialSel.year), Number(initialSel.year) - 1];
 
   return (
     <div className="app-root">
@@ -268,8 +413,8 @@ export default function WeeklyPage({ onNavigate }) {
 
         .page-container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
         .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; text-align: left; }
-        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; }
-        .page-subtitle { font-size: 14px; color: #64748b; margin-top: 4px; text-align: left; }
+        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; margin: 0; }
+        .page-subtitle { font-size: 14px; color: #64748b; margin-top: 6px; text-align: left; }
         .kpi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
         .kpi-chip {
           background: #ffffff; border: 1px solid #e2e8f0; padding: 8px 14px; border-radius: 12px;
@@ -291,6 +436,15 @@ export default function WeeklyPage({ onNavigate }) {
           background: #ecfdf5; color: #059669; font-size: 13px; font-weight: 700;
           padding: 6px 12px; border-radius: 9px;
         }
+        .mode-toggle {
+          display: inline-flex; padding: 3px; border-radius: 10px; background: #ecfdf5; gap: 2px;
+        }
+        .mode-toggle-btn {
+          height: 32px; padding: 0 12px; border: none; border-radius: 8px; background: transparent;
+          color: #059669; font-size: 13px; font-weight: 700; cursor: pointer;
+          transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .mode-toggle-btn.active { background: #ffffff; color: #065f46; box-shadow: 0 1px 3px rgba(15,23,42,0.08); }
         .filter-select {
           height: 38px; padding: 0 12px; border-radius: 9px; border: 1px solid #cbd5e1;
           font-size: 13.5px; font-weight: 600; color: #0f172a; background: #ffffff; cursor: pointer;
@@ -356,7 +510,7 @@ export default function WeeklyPage({ onNavigate }) {
 
           <div className="kpi-row">
             <div className="kpi-chip">
-              <span>조회 주차</span>
+              <span>조회 기간</span>
               <strong>{label}</strong>
             </div>
             <div className="kpi-chip">
@@ -371,21 +525,43 @@ export default function WeeklyPage({ onNavigate }) {
 
         <div className="filter-toolbar">
           <div className="filter-box">
-            <span className="filter-label">기간 선택</span>
+            <div className="mode-toggle" role="tablist" aria-label="보기 방식">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "recent"}
+                className={`mode-toggle-btn ${mode === "recent" ? "active" : ""}`}
+                onClick={() => handleModeChange("recent")}
+              >
+                최근 7일
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "week"}
+                className={`mode-toggle-btn ${mode === "week" ? "active" : ""}`}
+                onClick={() => handleModeChange("week")}
+              >
+                주간
+              </button>
+            </div>
             <select
               className="filter-select"
               value={year}
               onChange={(e) => setYear(e.target.value)}
             >
-              <option value="2026">2026년</option>
-              <option value="2025">2025년</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}년
+                </option>
+              ))}
             </select>
             <select
               className="filter-select"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             >
-              {[7, 8, 9, 10, 11, 12].map((m) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
                 <option key={m} value={String(m)}>
                   {m}월
                 </option>
@@ -449,8 +625,9 @@ export default function WeeklyPage({ onNavigate }) {
         <div className="charts-grid-2">
           <SmoothAreaChart
             title="학습 컨디션 차트"
-            badge={`주간 평균 ${avgStudy}`}
+            badge={`하루 평균 ${avgStudy}`}
             data={studyHours}
+            labels={chartLabels}
             strokeColor="#4ecb96"
             fillId="studyGrad"
             maxVal={9}
@@ -458,8 +635,10 @@ export default function WeeklyPage({ onNavigate }) {
           />
           <SmoothAreaChart
             title="수면 컨디션 차트"
-            badge={`주간 평균 ${avgSleep}`}
+            badge={`평균 ${avgSleep}`}
             data={sleepHours}
+            labels={chartLabels}
+            highlightIdx={sleepHighlight}
             strokeColor="#2eb880"
             fillId="sleepGrad"
             maxVal={12}
@@ -485,9 +664,9 @@ export default function WeeklyPage({ onNavigate }) {
                 <path d="M2 14h2M20 14h2M15 13v2M9 13v2" />
               </svg>
             </div>
-            <h3 className="ai-title">AI 분석 코멘트</h3>
+            <h3 className="ai-title">{aiTitle}</h3>
           </div>
-          <p className="ai-body">{aiComment}</p>
+          <p key={aiComment} className="ai-body">{aiComment}</p>
         </section>
       </div>
     </div>
