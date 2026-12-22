@@ -150,7 +150,8 @@ export default function LifePage({ onNavigate }) {
     const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(
       now.getMinutes(),
     ).padStart(2, "0")}:00`;
-    const intakeAt = `${targetDay.isoDate}T${timeStr}Z`;
+    // 서버 계약: 한국 시간 LocalDateTime (오프셋 없음). Z를 붙이면 UTC로 오해될 수 있다
+    const intakeAt = `${targetDay.isoDate}T${timeStr}`;
 
     setIsLoading(true);
     try {
@@ -256,12 +257,13 @@ export default function LifePage({ onNavigate }) {
           color: #0f172a;
           letter-spacing: -0.5px;
           text-align: left;
+          margin: 0;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
-          margin-top: 4px;
+          margin-top: 6px;
           text-align: left;
         }
 
