@@ -7,7 +7,7 @@ import {
   changeMyPassword,
 } from "./api/user";
 import { getLifetimeReport } from "./api/report";
-import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, setGlobalTheme } from "./App";
+import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, setGlobalTheme } from "./theme";
 
 function readInitialTheme() {
   try {

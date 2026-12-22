@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import LoginPage from "./LoginPage";
 import SignUpPage from "./SignUpPage";
 import MainPage from "./mainpage";
@@ -14,6 +14,14 @@ import {
   UNAUTHORIZED_EVENT,
   clearAuthSession,
 } from "./api/authSession";
+import {
+  THEME_CHANGE_EVENT,
+  THEME_STORAGE_KEY,
+  applyThemeToDocument,
+  getSavedTheme,
+  setGlobalTheme,
+  type ThemeMode,
+} from "./theme";
 
 type PageKey =
   | "login"
@@ -27,7 +35,6 @@ type PageKey =
   | "condition"
   | "my";
 
-export type ThemeMode = "light" | "dark";
 
 const VALID_PAGES: PageKey[] = [
   "login",
@@ -43,8 +50,6 @@ const VALID_PAGES: PageKey[] = [
 ];
 
 const PAGE_STORAGE_KEY = "haruit_current_page";
-export const THEME_STORAGE_KEY = "haruit_theme";
-export const THEME_CHANGE_EVENT = "haruit:theme-change";
 
 function isLoggedIn(): boolean {
   try {
@@ -64,38 +69,6 @@ function getSavedPage(): PageKey {
     // 스토리지 접근 불가 시 무시
   }
   return "main";
-}
-
-function getSavedTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY)?.trim();
-    if (saved === "dark" || saved === "light") {
-      return saved;
-    }
-  } catch {
-    // 스토리지 접근 불가 시 무시
-  }
-  return "light";
-}
-
-function applyThemeToDocument(theme: ThemeMode) {
-  try {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.style.colorScheme = theme;
-  } catch {
-    // DOM 접근 불가 시 무시
-  }
-}
-
-export function setGlobalTheme(theme: ThemeMode) {
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    // 스토리지 접근 불가 시 무시
-  }
-  applyThemeToDocument(theme);
-  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }));
 }
 
 export default function App() {
@@ -208,90 +181,35 @@ export default function App() {
     };
   }, []);
 
-  switch (currentPage) {
+    switch (currentPage) {
     case "login":
       return (
         <LoginPage
           onNavigate={handleNavigate}
-          onLogin={handleLoginSuccess}
           onLoginSuccess={handleLoginSuccess}
-          onGoSignUp={() => handleNavigate("signup")}
         />
       );
 
     case "signup":
-      return (
-        <SignUpPage
-          onNavigate={handleNavigate}
-          onSignUp={() => handleNavigate("login")}
-          onSignUpSuccess={() => handleNavigate("login")}
-          onGoLogin={() => handleNavigate("login")}
-        />
-      );
-
-    case "main":
-      return (
-        <MainPage
-          onNavigate={handleNavigate}
-          onLogout={handleLogout}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <SignUpPage onNavigate={handleNavigate} />;
 
     case "sleep":
-      return (
-        <SleepPage
-          onNavigate={handleNavigate}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <SleepPage onNavigate={handleNavigate} />;
 
     case "study":
-      return (
-        <StudyPage
-          onNavigate={handleNavigate}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <StudyPage onNavigate={handleNavigate} />;
 
     case "life":
-      return (
-        <LifePage
-          onNavigate={handleNavigate}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <LifePage onNavigate={handleNavigate} />;
 
     case "weekly":
-      return (
-        <WeeklyPage
-          onNavigate={handleNavigate}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <WeeklyPage onNavigate={handleNavigate} />;
 
     case "last":
-      return (
-        <LastPage
-          onNavigate={handleNavigate}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <LastPage onNavigate={handleNavigate} />;
 
     case "condition":
-      return (
-        <ConditionPage
-          onNavigate={handleNavigate}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <ConditionPage onNavigate={handleNavigate} />;
 
     case "my":
       return (
@@ -303,14 +221,8 @@ export default function App() {
         />
       );
 
+    case "main":
     default:
-      return (
-        <MainPage
-          onNavigate={handleNavigate}
-          onLogout={handleLogout}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-        />
-      );
+      return <MainPage onNavigate={handleNavigate} />;
   }
 }
