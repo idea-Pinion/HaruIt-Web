@@ -2,7 +2,7 @@ name: CD
 
 on:
   push:
-    branches: ["main", "develop"]
+    branches: ["main"]
     paths-ignore:
       - "**.md"
   workflow_dispatch:
@@ -19,7 +19,7 @@ env:
 
 jobs:
   deploy:
-    if: ${{ vars.FRONTEND_BUCKET != '' }}
+    if: ${{ vars.FRONTEND_BUCKET != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -39,6 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Build
         run: npm run build
 
@@ -52,14 +55,18 @@ jobs:
         env:
           BUCKET: ${{ vars.FRONTEND_BUCKET }}
         run: |
+          aws s3 sync dist/assets "s3://${BUCKET}/assets" \
+            --cache-control "public,max-age=31536000,immutable" \
+            --delete
+
           aws s3 sync dist/ "s3://${BUCKET}" \
+            --exclude "assets/*" \
             --exclude "index.html" \
-            --cache-control "public,max-age=31536000,immutable"
+            --cache-control "public,max-age=300" \
+            --delete
 
           aws s3 cp dist/index.html "s3://${BUCKET}/index.html" \
             --cache-control "no-cache"
-
-          aws s3 sync dist/ "s3://${BUCKET}" --delete --exclude "index.html"
 
       - name: CloudFront 캐시 무효화
         env:
