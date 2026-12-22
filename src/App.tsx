@@ -128,22 +128,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handlePopState = () => {
-      setRoute(getInitialRoute());
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("page") !== route) {
+        url.searchParams.set("page", route);
+        window.history.replaceState({ route }, "", url.toString());
+      }
+    } catch {
+    }
+  }, [route]);
 
-  const navigate = (target: string) => {
+  const navigate = (target: string, { replace = false } = {}) => {
     const nextRoute = guardRoute(normalizeRoute(target));
     setRoute(nextRoute);
     try {
       const url = new URL(window.location.href);
       url.searchParams.set("page", nextRoute);
-      window.history.pushState({ route: nextRoute }, "", url.toString());
+      if (replace) window.history.replaceState({ route: nextRoute }, "", url.toString());
+      else window.history.pushState({ route: nextRoute }, "", url.toString());
     } catch {
-      // history API 접근 불가 시 무시
     }
   };
 
@@ -174,7 +177,7 @@ export default function App() {
     } catch {
       // 이미 만료된 세션 등은 무시
     }
-    navigate("login");
+    navigate("login", { replace: true });
   };
 
   // API가 401을 받으면(세션 만료) 로그인 화면으로
