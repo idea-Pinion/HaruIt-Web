@@ -1,4 +1,4 @@
-// 부스 시연 모드: 주소 뒤에 ?demo=on 을 붙여 한 번 열면 이 탭에서 켜진다 (?demo=off 로 끔)
+// 부스 시연 모드: 주소 뒤에 ?demo=on 을 붙여 한 번 열면 이 브라우저에서 켜진다 (?demo=off 로 끔)
 // 켜져 있는 동안 새로 만든 기록 id를 기억해 두었다가, "시연 종료"에서 그것만 지운다.
 // 시드 데이터나 다른 기록은 건드리지 않는다.
 
@@ -20,7 +20,7 @@ function notify() {
 
 function readCreated(): CreatedRecord[] {
   try {
-    const raw = sessionStorage.getItem(CREATED_KEY);
+    const raw = localStorage.getItem(CREATED_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -30,7 +30,7 @@ function readCreated(): CreatedRecord[] {
 
 function writeCreated(list: CreatedRecord[]) {
   try {
-    sessionStorage.setItem(CREATED_KEY, JSON.stringify(list));
+    localStorage.setItem(CREATED_KEY, JSON.stringify(list));
   } catch {
     // 스토리지 접근 불가 시 무시
   }
@@ -38,7 +38,7 @@ function writeCreated(list: CreatedRecord[]) {
 
 export function isDemoMode(): boolean {
   try {
-    return sessionStorage.getItem(FLAG_KEY) === "on";
+    return localStorage.getItem(FLAG_KEY) === "on";
   } catch {
     return false;
   }
@@ -52,10 +52,10 @@ export function syncDemoModeFromUrl() {
     const value = url.searchParams.get("demo");
     if (value !== "on" && value !== "off") return;
 
-    if (value === "on") sessionStorage.setItem(FLAG_KEY, "on");
+    if (value === "on") localStorage.setItem(FLAG_KEY, "on");
     else {
-      sessionStorage.removeItem(FLAG_KEY);
-      sessionStorage.removeItem(CREATED_KEY);
+      localStorage.removeItem(FLAG_KEY);
+      localStorage.removeItem(CREATED_KEY);
     }
     url.searchParams.delete("demo");
     window.history.replaceState(window.history.state, "", url.toString());
