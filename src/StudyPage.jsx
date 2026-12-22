@@ -6,10 +6,14 @@ import {
   deleteStudyRecord,
 } from "./api/study";
 
+// 서버 과목 최대 길이. "과목 - 메모" 전체가 이 안에 들어가야 한다
+const SUBJECT_MAX_LENGTH = 30;
+
 const SUBJECT_TAGS = [
   {
     id: "dev",
-    label: "프론트엔드·개발",
+    label: "개발",
+    aliases: ["프론트엔드·개발"], // 이전 이름으로 저장된 기록도 이 과목으로 표시
     color: "#10b981",
     bg: "#ecfdf5",
     text: "#047857",
@@ -23,7 +27,8 @@ const SUBJECT_TAGS = [
   },
   {
     id: "lang",
-    label: "어학·영어",
+    label: "자격증",
+    aliases: ["어학·영어"], // 이전 이름으로 저장된 기록도 이 과목으로 표시
     color: "#8b5cf6",
     bg: "#f5f3ff",
     text: "#5b21b6",
@@ -36,6 +41,18 @@ const SUBJECT_TAGS = [
     text: "#b45309",
   },
 ];
+
+// 저장된 과목 문자열("자격증" 또는 "자격증 - 메모")에서 과목을 찾는다. 예전 이름(aliases)도 인정
+function findSubjectTag(subjectText) {
+  const text = String(subjectText || "");
+  return (
+    SUBJECT_TAGS.find((t) =>
+      [t.label, ...(t.aliases || []), t.id].some(
+        (name) => text === name || text.startsWith(`${name} - `),
+      ),
+    ) || SUBJECT_TAGS[0]
+  );
+}
 
 const DAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -93,6 +110,10 @@ export default function StudyPage({ onNavigate }) {
   const [startTime, setStartTime] = useState("14:00");
   const [endTime, setEndTime] = useState("16:30");
   const [memo, setMemo] = useState("");
+  // 선택한 과목 이름과 " - "를 뺀 만큼만 메모를 받는다 (서버 과목 최대 30자)
+  const memoMaxLength =
+    SUBJECT_MAX_LENGTH -
+    `${(SUBJECT_TAGS.find((t) => t.id === subject) || SUBJECT_TAGS[0]).label} - `.length;
   const [dailyGoalHours] = useState(6);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -132,10 +153,7 @@ export default function StudyPage({ onNavigate }) {
       const data = await getStudyRecords(weekStart);
 
       const mapped = data.map((rec) => {
-        const matchedTag =
-          SUBJECT_TAGS.find(
-            (t) => t.label === rec.subject || t.id === rec.subject,
-          ) || SUBJECT_TAGS[0];
+        const matchedTag = findSubjectTag(rec.subject);
         return {
           id: rec.recordId,
           studyDate: rec.studyDate,
@@ -166,8 +184,9 @@ export default function StudyPage({ onNavigate }) {
 
     const selectedTag =
       SUBJECT_TAGS.find((t) => t.id === subject) || SUBJECT_TAGS[0];
+    // 메모를 쓴 뒤 과목을 바꿔도 서버 제한(30자)을 넘지 않게 자른다
     const subjectText = memo.trim()
-      ? `${selectedTag.label} - ${memo.trim()}`
+      ? `${selectedTag.label} - ${memo.trim()}`.slice(0, SUBJECT_MAX_LENGTH)
       : selectedTag.label;
 
     setIsLoading(true);
@@ -276,12 +295,13 @@ export default function StudyPage({ onNavigate }) {
           color: #0f172a;
           letter-spacing: -0.5px;
           text-align: left;
+          margin: 0;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
-          margin-top: 4px;
+          margin-top: 6px;
           text-align: left;
         }
 
@@ -772,6 +792,7 @@ export default function StudyPage({ onNavigate }) {
                   className="web-textarea"
                   placeholder="오늘 공부한 핵심 내용이나 회고를 남겨보세요 (예: 리액트 상태 관리 실습)"
                   value={memo}
+                  maxLength={memoMaxLength}
                   onChange={(e) => setMemo(e.target.value)}
                 />
               </div>

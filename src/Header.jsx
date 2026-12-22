@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import DemoEndButton from "./demo/DemoEndButton";
 
 const DROPDOWN_MENUS = {
   record: {
@@ -457,21 +458,24 @@ export default function Header({ activeNav = "record", onNavigate }) {
           </div>
         </nav>
 
-        <button
-          type="button"
-          className={`gnb-my-pill ${activeNav === "my" ? "active" : ""}`}
-          onClick={() => handleSelectItem("my")}
-        >
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              background: "#4ecb96",
-            }}
-          />
-          <span>MY</span>
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <DemoEndButton />
+          <button
+            type="button"
+            className={`gnb-my-pill ${activeNav === "my" ? "active" : ""}`}
+            onClick={() => handleSelectItem("my")}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: "#4ecb96",
+              }}
+            />
+            <span>MY</span>
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -22,6 +22,12 @@ function getWeekStartDate() {
   return `${y}-${m}-${d}`;
 }
 
+// Date → 서버가 받는 한국 시간 LocalDateTime 문자열 (오프셋 없음)
+function toServerLocal(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
+}
+
 export default function SleepPage({ onNavigate }) {
   const [bedTime, setBedTime] = useState("23:00");
   const [wakeTime, setWakeTime] = useState("07:00");
@@ -30,6 +36,14 @@ export default function SleepPage({ onNavigate }) {
   const [isLoading, setIsLoading] = useState(false);
 
   const [records, setRecords] = useState([]);
+  // 방금 저장한 기록을 잠깐 강조한다 (시연 때 "들어갔다"가 바로 보이게)
+  const [highlightId, setHighlightId] = useState(null);
+
+  useEffect(() => {
+    if (highlightId == null) return undefined;
+    const timer = window.setTimeout(() => setHighlightId(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
 
   const getDiffMinutes = (start, end) => {
     if (!start || !end) return 0;
@@ -48,10 +62,8 @@ export default function SleepPage({ onNavigate }) {
 
   const formatTimeFromISO = (isoStr) => {
     if (!isoStr) return "00:00";
-    // 서버 응답 끝에 Z가 없으면 UTC 기준으로 해석하도록 Z를 붙여줌
-    const normalized =
-      isoStr.endsWith("Z") || isoStr.includes("+") ? isoStr : `${isoStr}Z`;
-    const dt = new Date(normalized);
+    // 서버는 한국 시간 그대로(오프셋 없는 LocalDateTime) 돌려주므로 로컬 시각으로 읽는다
+    const dt = new Date(isoStr);
     return `${String(dt.getHours()).padStart(2, "0")}:${String(
       dt.getMinutes(),
     ).padStart(2, "0")}`;
@@ -103,19 +115,13 @@ export default function SleepPage({ onNavigate }) {
     e.preventDefault();
     if (!bedTime || !wakeTime) return;
 
-    const now = new Date();
     const [bh, bm] = bedTime.split(":").map(Number);
     const [wh, wm] = wakeTime.split(":").map(Number);
 
-    const bedDate = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      bh,
-      bm,
-      0,
-      0,
-    );
+    // "가장 최근에 끝난 잠"으로 해석한다.
+    // 기상 시각이 아직 오지 않았으면 어제 아침으로, 취침은 기상보다 앞선 가장 가까운 시각으로 잡는다.
+    // (예: 오후에 23:00~07:00을 넣으면 어젯밤 23:00 ~ 오늘 07:00. 서버는 미래 기상을 거부한다)
+    const now = new Date();
     const wakeDate = new Date(
       now.getFullYear(),
       now.getMonth(),
@@ -125,30 +131,40 @@ export default function SleepPage({ onNavigate }) {
       0,
       0,
     );
+    if (wakeDate > now) wakeDate.setDate(wakeDate.getDate() - 1);
 
-    // 기상 시간이 취침 시간 이하이면 다음 날 아침으로 처리
-    if (wakeDate <= bedDate) {
-      wakeDate.setDate(wakeDate.getDate() + 1);
-    }
+    const bedDate = new Date(
+      wakeDate.getFullYear(),
+      wakeDate.getMonth(),
+      wakeDate.getDate(),
+      bh,
+      bm,
+      0,
+      0,
+    );
+    if (bedDate >= wakeDate) bedDate.setDate(bedDate.getDate() - 1);
 
     setIsLoading(true);
     try {
-      await createSleepRecord({
-        bedTime: bedDate.toISOString(),
-        wakeTime: wakeDate.toISOString(),
+      const created = await createSleepRecord({
+        // 서버 계약: 한국 시간 LocalDateTime (toISOString()은 UTC라 9시간 밀린다)
+        bedTime: toServerLocal(bedDate),
+        wakeTime: toServerLocal(wakeDate),
       });
       setNote("");
       await fetchRecords();
+      setHighlightId(created?.recordId ?? null);
     } catch (err) {
-      const isOverlap =
-        err?.status === 409 ||
-        err?.data?.code === "R004" ||
-        String(err?.message || "").includes("409");
-      alert(
-        isOverlap
-          ? "이미 겹치는 수면 기록이 있어요. 다른 시간대로 기록해 주세요."
-          : "수면 기록 저장에 실패했어요. 콘솔 에러를 확인해 주세요.",
-      );
+      const code = err?.data?.code;
+      const message =
+        err?.status === 409 || code === "R004"
+          ? "이미 겹치는 수면 기록이 있어요. 기존 기록을 지우거나 다른 시간대로 기록해 주세요."
+          : code === "R002"
+            ? "아직 오지 않은 시각은 기록할 수 없어요."
+            : code === "R003"
+              ? "수면 시간은 24시간 이내로 입력해 주세요."
+              : "수면 기록 저장에 실패했어요. 잠시 후 다시 시도해 주세요.";
+      alert(message);
       console.error("수면 저장 에러:", err);
     } finally {
       setIsLoading(false);
@@ -239,12 +255,13 @@ export default function SleepPage({ onNavigate }) {
           color: #0f172a;
           letter-spacing: -0.5px;
           text-align: left;
+          margin: 0;
         }
 
         .page-subtitle {
           font-size: 14px;
           color: #64748b;
-          margin-top: 4px;
+          margin-top: 6px;
           text-align: left;
         }
 
@@ -538,7 +555,7 @@ export default function SleepPage({ onNavigate }) {
           <div style={{ textAlign: "left" }}>
             <h1 className="page-title">오늘의 수면을 기록해 보세요</h1>
             <p className="page-subtitle">
-              취침 및 기상 시간과 수면 만족도를 기록해 컨디션 패턴을 파악할 수
+              취침 및 기상 시간을 기록해 컨디션 패턴을 파악할 수
               있습니다.
             </p>
           </div>
@@ -547,46 +564,6 @@ export default function SleepPage({ onNavigate }) {
             <div className="kpi-chip">
               <span>평균 수면</span>
               <strong>{formatMinutes(avgMinutes)}</strong>
-            </div>
-            <div className="kpi-chip">
-              <span className="kpi-mood-item">
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#4ecb96",
-                  }}
-                />
-                <span>좋음</span>
-                <strong>{goodCount}일</strong>
-              </span>
-              <span style={{ color: "#e2e8f0" }}>|</span>
-              <span className="kpi-mood-item">
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#eab308",
-                  }}
-                />
-                <span>보통</span>
-                <strong>{normalCount}일</strong>
-              </span>
-              <span style={{ color: "#e2e8f0" }}>|</span>
-              <span className="kpi-mood-item">
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#f43f5e",
-                  }}
-                />
-                <span>나쁨</span>
-                <strong>{badCount}일</strong>
-              </span>
             </div>
           </div>
         </div>
@@ -638,36 +615,6 @@ export default function SleepPage({ onNavigate }) {
                   />
                 </div>
 
-                <div>
-                  <label className="field-label">수면 상태 만족도</label>
-                  <div className="quality-grid">
-                    {[
-                      { id: "good", label: "좋음" },
-                      { id: "normal", label: "보통" },
-                      { id: "bad", label: "나쁨" },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`quality-btn ${quality === opt.id ? "active" : ""}`}
-                        onClick={() => setQuality(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="field-label">수면 한 줄 평</label>
-                  <input
-                    type="text"
-                    className="memo-input"
-                    placeholder="예: 깊게 잠들었다"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                  />
-                </div>
               </div>
 
               <button
@@ -720,25 +667,18 @@ export default function SleepPage({ onNavigate }) {
                 {records.map((item) => {
                   const meta = qualityMeta[item.quality];
                   return (
-                    <div key={item.id} className="record-item">
+                    <div
+                      key={item.id}
+                      className={`record-item ${item.id === highlightId ? "is-new" : ""}`}
+                    >
                       <div>
                         <div className="record-top">
-                          <span
-                            className="mood-pill"
-                            style={{
-                              backgroundColor: meta.bg,
-                              color: meta.text,
-                            }}
-                          >
-                            {meta.label}
-                          </span>
                           <span className="record-time">
                             {item.bedTime} ~ {item.wakeTime}
                           </span>
                           <span className="duration-tag">{item.duration}</span>
                           <span className="record-date">· {item.date}</span>
                         </div>
-                        <p className="record-note">{item.note}</p>
                       </div>
                       <button
                         className="delete-btn"

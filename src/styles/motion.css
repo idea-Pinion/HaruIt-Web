@@ -1,0 +1,184 @@
+/*
+ * 하루잇 모션: 기존 화면 클래스에 "들어오는 움직임"과 "누른 느낌"만 더한다.
+ * 색·크기·배치는 바꾸지 않는다.
+ *
+ * 원칙
+ * - 진입 애니메이션은 fill-mode backwards: 끝나면 transform이 남지 않아
+ *   안쪽의 position: fixed 요소(모달 등)와 드롭다운 기준이 흐트러지지 않는다.
+ * - 움직임 줄이기 설정(prefers-reduced-motion)을 켠 사용자는 모두 끈다.
+ */
+
+:root {
+  --hk-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hk-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes hk-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hk-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hk-pop {
+  from { opacity: 0; transform: scale(0); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes hk-scale-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hk-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes hk-ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(3.2); }
+}
+
+/* 100% 키프레임을 비워 두면 원래 배경·그림자로 돌아간다 (원래 색을 덮어쓰지 않음) */
+@keyframes hk-new-row {
+  0% { opacity: 0; transform: translateY(-6px); background-color: #d1fae5; box-shadow: 0 0 0 2px #4ecb96; }
+  12% { opacity: 1; transform: none; }
+  70% { background-color: #ecfdf5; box-shadow: 0 0 0 2px #4ecb96; }
+}
+
+/* ---------- 페이지 진입: 블록이 위에서부터 차례로 올라온다 ---------- */
+.page-container > * {
+  animation: hk-fade-up 0.55s var(--hk-ease-out) backwards;
+}
+.page-container > *:nth-child(1) { animation-delay: 0.02s; }
+.page-container > *:nth-child(2) { animation-delay: 0.09s; }
+.page-container > *:nth-child(3) { animation-delay: 0.16s; }
+.page-container > *:nth-child(4) { animation-delay: 0.23s; }
+.page-container > *:nth-child(5) { animation-delay: 0.30s; }
+.page-container > *:nth-child(n + 6) { animation-delay: 0.36s; }
+
+/* 2열 카드 그리드는 카드끼리도 살짝 시차 */
+.charts-grid-2 > *,
+.content-grid > * {
+  animation: hk-fade-up 0.55s var(--hk-ease-out) backwards;
+}
+.charts-grid-2 > *:nth-child(2),
+.content-grid > *:nth-child(2) { animation-delay: 0.12s; }
+
+/* ---------- 로그인·회원가입 ---------- */
+.login-form-wrap {
+  animation: hk-fade-up 0.6s var(--hk-ease-out) 0.05s backwards;
+}
+.visual-copy-title {
+  animation: hk-fade-up 0.7s var(--hk-ease-out) 0.15s backwards;
+}
+.visual-copy-desc {
+  animation: hk-fade-up 0.7s var(--hk-ease-out) 0.28s backwards;
+}
+
+/* ---------- 카드: 마우스를 올리면 살짝 떠오른다 ---------- */
+.board-card,
+.widget-card {
+  transition: transform 0.25s var(--hk-ease-out), box-shadow 0.25s var(--hk-ease-out);
+}
+@media (hover: hover) {
+  .board-card:hover,
+  .widget-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 14px 32px rgba(15, 23, 42, 0.07);
+  }
+}
+
+/* ---------- 버튼: 누르는 순간 살짝 눌린다 ---------- */
+.submit-btn,
+.primary-action-btn,
+.quick-add-btn,
+.past-lookup-btn,
+.mode-toggle-btn,
+.gnb-my-pill {
+  transition-property: background-color, color, border-color, box-shadow, transform;
+  transition-duration: 0.15s;
+}
+.submit-btn:active,
+.primary-action-btn:active,
+.quick-add-btn:active,
+.past-lookup-btn:active,
+.mode-toggle-btn:active,
+.gnb-my-pill:active {
+  transform: scale(0.97);
+}
+
+/* ---------- 헤더 드롭다운 ---------- */
+.gnb-dropdown-card {
+  transform-origin: top center;
+  animation: hk-scale-in 0.18s var(--hk-ease-out);
+}
+
+/* ---------- 모달 ---------- */
+.modal-backdrop {
+  animation: hk-fade-in 0.2s ease-out;
+}
+.modal-box {
+  animation: hk-scale-in 0.26s var(--hk-ease-out);
+}
+
+/* ---------- 기록 목록: 차례로 들어오고, 방금 저장한 줄은 초록빛으로 강조 ---------- */
+.record-list > .record-item {
+  animation: hk-fade-up 0.4s var(--hk-ease-out) backwards;
+}
+.record-list > .record-item:nth-child(2) { animation-delay: 0.04s; }
+.record-list > .record-item:nth-child(3) { animation-delay: 0.08s; }
+.record-list > .record-item:nth-child(4) { animation-delay: 0.12s; }
+.record-list > .record-item:nth-child(n + 5) { animation-delay: 0.16s; }
+.record-list > .record-item.is-new {
+  border-radius: 12px;
+  animation: hk-new-row 2.6s var(--hk-ease-out) backwards;
+}
+
+/* ---------- 차트 (주간 리포트): 선이 그려지고, 면이 차오르고, 점이 차례로 찍힌다 ---------- */
+.area-chart .chart-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hk-draw 0.9s var(--hk-ease-in-out) 0.1s forwards;
+}
+.area-chart .chart-area {
+  animation: hk-fade-in 0.6s ease-out 0.45s backwards;
+}
+.area-chart .chart-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hk-pop 0.35s var(--hk-ease-out) backwards;
+  animation-delay: calc(0.25s + var(--i, 0) * 0.07s);
+}
+/* 값이 바뀐 점: 퍼지는 링 + 값 말풍선 */
+.area-chart .chart-dot-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hk-ring 1.4s ease-out 0.9s 3 both;
+}
+.area-chart .chart-value-tag {
+  animation: hk-fade-up 0.45s var(--hk-ease-out) 0.95s backwards;
+}
+
+/* AI 코멘트: 내용이 바뀔 때마다 부드럽게 */
+.ai-body {
+  animation: hk-fade-in 0.5s ease-out 0.2s backwards;
+}
+
+/* ---------- 움직임 줄이기 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .area-chart .chart-line {
+    stroke-dashoffset: 0;
+  }
+}
