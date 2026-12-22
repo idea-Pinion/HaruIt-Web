@@ -555,7 +555,7 @@ export default function SleepPage({ onNavigate }) {
           <div style={{ textAlign: "left" }}>
             <h1 className="page-title">오늘의 수면을 기록해 보세요</h1>
             <p className="page-subtitle">
-              취침 및 기상 시간과 수면 만족도를 기록해 컨디션 패턴을 파악할 수
+              취침 및 기상 시간을 기록해 컨디션 패턴을 파악할 수
               있습니다.
             </p>
           </div>
@@ -564,46 +564,6 @@ export default function SleepPage({ onNavigate }) {
             <div className="kpi-chip">
               <span>평균 수면</span>
               <strong>{formatMinutes(avgMinutes)}</strong>
-            </div>
-            <div className="kpi-chip">
-              <span className="kpi-mood-item">
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#4ecb96",
-                  }}
-                />
-                <span>좋음</span>
-                <strong>{goodCount}일</strong>
-              </span>
-              <span style={{ color: "#e2e8f0" }}>|</span>
-              <span className="kpi-mood-item">
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#eab308",
-                  }}
-                />
-                <span>보통</span>
-                <strong>{normalCount}일</strong>
-              </span>
-              <span style={{ color: "#e2e8f0" }}>|</span>
-              <span className="kpi-mood-item">
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#f43f5e",
-                  }}
-                />
-                <span>나쁨</span>
-                <strong>{badCount}일</strong>
-              </span>
             </div>
           </div>
         </div>
@@ -655,36 +615,6 @@ export default function SleepPage({ onNavigate }) {
                   />
                 </div>
 
-                <div>
-                  <label className="field-label">수면 상태 만족도</label>
-                  <div className="quality-grid">
-                    {[
-                      { id: "good", label: "좋음" },
-                      { id: "normal", label: "보통" },
-                      { id: "bad", label: "나쁨" },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`quality-btn ${quality === opt.id ? "active" : ""}`}
-                        onClick={() => setQuality(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="field-label">수면 한 줄 평</label>
-                  <input
-                    type="text"
-                    className="memo-input"
-                    placeholder="예: 깊게 잠들었다"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                  />
-                </div>
               </div>
 
               <button
@@ -743,22 +673,12 @@ export default function SleepPage({ onNavigate }) {
                     >
                       <div>
                         <div className="record-top">
-                          <span
-                            className="mood-pill"
-                            style={{
-                              backgroundColor: meta.bg,
-                              color: meta.text,
-                            }}
-                          >
-                            {meta.label}
-                          </span>
                           <span className="record-time">
                             {item.bedTime} ~ {item.wakeTime}
                           </span>
                           <span className="duration-tag">{item.duration}</span>
                           <span className="record-date">· {item.date}</span>
                         </div>
-                        <p className="record-note">{item.note}</p>
                       </div>
                       <button
                         className="delete-btn"
