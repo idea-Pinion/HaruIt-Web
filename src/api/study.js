@@ -1,4 +1,5 @@
 import { handleUnauthorizedResponse } from "./authSession";
+import { rememberCreated } from "../demo/demoMode";
 
 const BASE_URL = "";
 
@@ -36,7 +37,9 @@ export async function createStudyRecord({ studyDate, subject, minutes }) {
     throw new Error("공부 기록 추가에 실패했어요.");
   }
 
-  return await response.json();
+  const created = await response.json();
+  rememberCreated("study", created?.recordId);
+  return created;
 }
 
 export async function deleteStudyRecord(recordId) {

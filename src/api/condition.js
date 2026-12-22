@@ -1,4 +1,5 @@
 import { handleUnauthorizedResponse } from "./authSession";
+import { rememberCreated } from "../demo/demoMode";
 
 const BASE_URL = "";
 
@@ -30,7 +31,9 @@ export async function createConditionRecord({ recordDate, score, memo }) {
     throw new Error("컨디션 기록 저장에 실패했어요.");
   }
 
-  return await response.json();
+  const created = await response.json();
+  rememberCreated("condition", created?.recordId);
+  return created;
 }
 
 export async function deleteConditionRecord(recordId) {

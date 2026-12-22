@@ -440,7 +440,7 @@ export default function MainPage({ onNavigate }) {
         .page-subtitle {
           font-size: 13px;
           color: #64748b;
-          margin-top: 5px;
+          margin-top: 6px;
           line-height: 1.4;
         }
 

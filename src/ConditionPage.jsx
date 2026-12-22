@@ -199,8 +199,8 @@ export default function ConditionPage({ onNavigate }) {
 
         .page-container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
         .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; text-align: left; }
-        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; }
-        .page-subtitle { font-size: 14px; color: #64748b; margin-top: 4px; text-align: left; }
+        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; margin: 0; }
+        .page-subtitle { font-size: 14px; color: #64748b; margin-top: 6px; text-align: left; }
         .kpi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
         .kpi-chip {
           background: #ffffff; border: 1px solid #e2e8f0; padding: 8px 14px; border-radius: 12px;
