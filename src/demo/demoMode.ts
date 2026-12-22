@@ -2,6 +2,8 @@
 // 켜져 있는 동안 새로 만든 기록 id를 기억해 두었다가, "시연 종료"에서 그것만 지운다.
 // 시드 데이터나 다른 기록은 건드리지 않는다.
 
+import { handleUnauthorizedResponse } from "../api/authSession";
+
 export type DemoRecordKind = "sleep" | "caffeine" | "study" | "condition";
 
 type CreatedRecord = { kind: DemoRecordKind; id: number };
@@ -82,6 +84,8 @@ export async function cleanupDemoRecords(): Promise<{ deleted: number; failed: n
         method: "DELETE",
         credentials: "include",
       });
+      // 세션이 만료됐으면 로그인 화면으로 보낸다. 실패한 목록은 남아 있어 다시 로그인한 뒤 재시도하면 된다
+      await handleUnauthorizedResponse(response);
       // 이미 지워진 기록(404)은 정리된 것으로 본다
       if (!response.ok && response.status !== 404) {
         throw new Error(`${kind}/${id} 삭제 실패 (${response.status})`);
