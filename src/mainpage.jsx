@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Header from "./Header";
 import { getHomeMessage, getDailySummary } from "./api/home";
+import { getMyProfile } from "./api/user";
 import {
   getConditionRecords,
   createConditionRecord,
@@ -11,6 +12,7 @@ import {
 const TIMER_STORAGE_KEY = "haruit_main_timer_v1";
 const RECORDS_RESET_KEY = "haruit_records_reset_at";
 const RECORDS_RESET_EVENT = "haruit:records-reset";
+const CHEER_STORAGE_PREFIX = "haruit_cheer_messages_";
 
 function formatLocalDate(dateObj) {
   const y = dateObj.getFullYear();
@@ -72,6 +74,35 @@ function hasRecordsReset() {
   }
 }
 
+// 같은 브라우저를 쓰는 다른 계정과 섞이지 않도록 응원은 계정 id별로 저장한다
+async function fetchCheerUserId() {
+  const me = await getMyProfile();
+  if (me?.id == null) throw new Error("계정 정보를 확인하지 못했어요.");
+  return me.id;
+}
+
+// 저장된 응원 목록(최신순)을 읽는다. 데이터가 없거나 깨져 있으면 빈 배열을 돌려준다
+function loadCheerMessages(userId) {
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem(CHEER_STORAGE_PREFIX + userId) || "[]",
+    );
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) =>
+        item?.id != null &&
+        typeof item.message === "string" &&
+        typeof item.date === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveCheerMessages(userId, list) {
+  localStorage.setItem(CHEER_STORAGE_PREFIX + userId, JSON.stringify(list));
+}
+
 export default function MainPage({ onNavigate }) {
   const now = new Date();
   const todayYear = now.getFullYear();
@@ -99,6 +130,15 @@ export default function MainPage({ onNavigate }) {
     "겨울방학이 코앞이에요. 오늘도 여러분의 작은 노력을 응원해요. 따뜻한 차 한 잔과 충분한 잠도 잊지 마세요.",
   );
   const [isAiGenerated, setIsAiGenerated] = useState(true);
+  const [cheerMessages, setCheerMessages] = useState([]);
+  const [cheerUserId, setCheerUserId] = useState(null);
+  const [cheerError, setCheerError] = useState("");
+  const [isSavingCheer, setIsSavingCheer] = useState(false);
+
+  // 내가 쓴 응원이 있으면 가장 최근 것을, 없으면 서버 문구를 보여준다
+  const latestCheer = cheerMessages[0];
+  const cheerText = latestCheer ? latestCheer.message : aiCheerText;
+  const showAiCheer = !latestCheer && isAiGenerated;
 
   const [moodData, setMoodData] = useState({});
   const [recordIdMap, setRecordIdMap] = useState({});
@@ -187,6 +227,22 @@ export default function MainPage({ onNavigate }) {
       cancelled = true;
     };
   }, [todayStr]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchCheerUserId()
+      .then((userId) => {
+        if (cancelled) return;
+        setCheerUserId(userId);
+        setCheerMessages(loadCheerMessages(userId));
+      })
+      .catch((err) => console.error("응원 메시지 조회 에러:", err));
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadMonthConditions = useCallback(async (year, month) => {
     if (hasRecordsReset()) {
@@ -340,14 +396,44 @@ export default function MainPage({ onNavigate }) {
     }
   };
 
-  const handleSaveCheer = (e) => {
+  const closeCheerModal = () => {
+    setCheerError("");
+    setCheerModalOpen(false);
+  };
+
+  const handleSaveCheer = async (e) => {
     e.preventDefault();
-    if (cheerInput.trim()) {
-      setAiCheerText(cheerInput.trim());
-      setIsAiGenerated(false);
+    if (isSavingCheer) return;
+
+    const message = cheerInput.trim();
+    if (message) {
+      setIsSavingCheer(true);
+      setCheerError("");
+      try {
+        const userId = cheerUserId ?? (await fetchCheerUserId());
+        const createdAt = new Date();
+        const nextMessages = [
+          {
+            id: createdAt.getTime(),
+            message,
+            date: formatLocalDate(createdAt).replaceAll("-", "."),
+          },
+          ...loadCheerMessages(userId),
+        ];
+        saveCheerMessages(userId, nextMessages);
+        setCheerUserId(userId);
+        setCheerMessages(nextMessages);
+      } catch (err) {
+        // 입력한 내용을 잃지 않도록 모달을 열어 둔다
+        console.error("응원 메시지 저장 에러:", err);
+        setCheerError("응원을 저장하지 못했어요. 다시 시도해 주세요.");
+        return;
+      } finally {
+        setIsSavingCheer(false);
+      }
     }
     setCheerInput("");
-    setCheerModalOpen(false);
+    closeCheerModal();
   };
 
   const monthEntries = Object.entries(moodData).filter(([k]) =>
@@ -1373,9 +1459,9 @@ export default function MainPage({ onNavigate }) {
               <div>
                 <div className="widget-header">
                   <h2 className="widget-title">
-                    {isAiGenerated ? "AI 응원함" : "나의 응원함"}
+                    {showAiCheer ? "AI 응원함" : "나의 응원함"}
                   </h2>
-                  {isAiGenerated && (
+                  {showAiCheer && (
                     <span className="ai-badge" role="img" aria-label="AI">
                       <svg
                         width="16"
@@ -1396,7 +1482,7 @@ export default function MainPage({ onNavigate }) {
                   )}
                 </div>
 
-                <div className="ai-message-bubble">{aiCheerText}</div>
+                <div className="ai-message-bubble">{cheerText}</div>
               </div>
 
               <button
@@ -1492,10 +1578,7 @@ export default function MainPage({ onNavigate }) {
       )}
 
       {cheerModalOpen && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setCheerModalOpen(false)}
-        >
+        <div className="modal-backdrop" onClick={closeCheerModal}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">오늘의 응원 적기</h3>
             <p className="modal-desc">
@@ -1507,19 +1590,28 @@ export default function MainPage({ onNavigate }) {
                 className="memo-field cheer-field"
                 value={cheerInput}
                 onChange={(e) => setCheerInput(e.target.value)}
-                placeholder={aiCheerText}
+                placeholder={cheerText}
               />
+              {cheerError && (
+                <p className="modal-desc" role="alert">
+                  {cheerError}
+                </p>
+              )}
 
               <div className="modal-footer-actions">
                 <button
                   type="button"
                   className="delete-record-btn"
-                  onClick={() => setCheerModalOpen(false)}
+                  onClick={closeCheerModal}
                 >
                   취소
                 </button>
-                <button type="submit" className="close-teal-btn">
-                  저장
+                <button
+                  type="submit"
+                  className="close-teal-btn"
+                  disabled={isSavingCheer}
+                >
+                  {isSavingCheer ? "저장 중..." : "저장"}
                 </button>
               </div>
             </form>
