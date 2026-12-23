@@ -65,3 +65,21 @@ export async function getCaffeineItems() {
 
   return await response.json();
 }
+
+// 지금 이 음료를 마시면 목표 취침 시각에 몸에 얼마나 남는지 (반감기 5시간 기준, 서버 계산)
+export async function getCaffeineForecast(itemId) {
+  const response = await fetch(
+    `${BASE_URL}/api/records/caffeine/forecast?itemId=${encodeURIComponent(itemId)}`,
+    {
+      method: "GET",
+      credentials: "include",
+    },
+  );
+  await handleUnauthorizedResponse(response);
+
+  if (!response.ok) {
+    throw new Error("잔류량 예측을 불러오지 못했어요.");
+  }
+
+  return await response.json();
+}

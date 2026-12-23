@@ -5,7 +5,21 @@ import {
   createCaffeineRecord,
   deleteCaffeineRecord,
   getCaffeineItems,
+  getCaffeineForecast,
 } from "./api/caffeine";
+
+// 청소년 하루 카페인 권고량 (서버 CaffeineLimit.TEEN_DAILY_LIMIT_MG와 같은 값). 서버 응답이 있으면 그 값을 쓴다
+const TEEN_DAILY_LIMIT_MG = 125;
+// 잠들 때 이보다 적게 남아 있어야 잠에 영향이 적다 (서버 CaffeineForecastService.SLEEP_SAFE_MG와 같은 값)
+const SLEEP_SAFE_MG = 50;
+// 목표 취침 시각 기준 카페인 마감 (주간 AI 분석과 같은 기준)
+const CUTOFF_HOURS_BEFORE_BED = 6;
+
+function toHHMM(localDateTime) {
+  if (!localDateTime) return "";
+  const t = String(localDateTime).split("T")[1] || "";
+  return t.slice(0, 5);
+}
 
 // 이번 주 월요일(YYYY-MM-DD) 계산
 function getWeekStartDate() {
@@ -36,6 +50,9 @@ export default function LifePage({ onNavigate }) {
   const [selectedItemId, setSelectedItemId] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
+  const [forecast, setForecast] = useState(null);
+  const [forecastError, setForecastError] = useState(false);
+  const [recordsVersion, setRecordsVersion] = useState(0);
 
   const [weeklyIntake, setWeeklyIntake] = useState({
     Mo: [],
@@ -127,6 +144,7 @@ export default function LifePage({ onNavigate }) {
       });
 
       setWeeklyIntake(grouped);
+      setRecordsVersion((v) => v + 1);
     } catch (err) {
       console.error("카페인 기록 불러오기 에러:", err);
     }
@@ -136,6 +154,26 @@ export default function LifePage({ onNavigate }) {
     fetchItems();
     fetchRecords();
   }, []);
+
+  // 음료를 고르거나 기록이 바뀌면 잠들 시각 잔류량을 다시 예측
+  useEffect(() => {
+    if (!selectedItemId) return;
+    let cancelled = false;
+    getCaffeineForecast(selectedItemId)
+      .then((data) => {
+        if (cancelled) return;
+        setForecast(data);
+        setForecastError(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setForecast(null);
+        setForecastError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedItemId, recordsVersion]);
 
   // 카페인 기록 추가 (서버 POST 요청)
   const handleAddIntake = async (e) => {
@@ -185,12 +223,20 @@ export default function LifePage({ onNavigate }) {
     }
   };
 
+  const safeLimit = forecast?.dailyLimitMg ?? TEEN_DAILY_LIMIT_MG;
+
+  const dayTotals = dayList.map((d) =>
+    (weeklyIntake[d.key] || []).reduce((sum, i) => sum + i.mg, 0),
+  );
+  // 축 최댓값: 권고량이 늘 보이도록 최소 200, 많이 마신 날이 있으면 100 단위로 늘림
+  const chartMax = Math.max(200, Math.ceil(Math.max(...dayTotals, safeLimit) / 100) * 100);
+  const chartTicks = Array.from({ length: chartMax / 100 + 1 }, (_, i) => i * 100);
+  const yOf = (mg) => 140 - (Math.min(chartMax, mg) / chartMax) * 110;
+
   const chartPoints = dayList.map((d, idx) => {
-    const items = weeklyIntake[d.key] || [];
-    const totalMg = items.reduce((sum, i) => sum + i.mg, 0);
+    const totalMg = dayTotals[idx];
     const x = 44 + idx * 54;
-    const clampedMg = Math.min(400, totalMg);
-    const y = 140 - (clampedMg / 400) * 110;
+    const y = yOf(totalMg);
     return { ...d, totalMg, x, y };
   });
 
@@ -198,11 +244,40 @@ export default function LifePage({ onNavigate }) {
   const activeRecords = weeklyIntake[selectedDay] || [];
   const selectedDayMg = activeRecords.reduce((sum, i) => sum + i.mg, 0);
   const weeklyTotalMg = chartPoints.reduce((sum, p) => sum + p.totalMg, 0);
-  const safeLimit = 400;
+  const isOverLimit = selectedDayMg > safeLimit;
   const safeRatio = Math.min(
     100,
     Math.round((selectedDayMg / safeLimit) * 100),
   );
+
+  const selectedItem = drinkOptions.find(
+    (d) => String(d.itemId) === String(selectedItemId),
+  );
+  const qty = Number(quantity) || 1;
+  const fc = forecast
+    ? (() => {
+        const perDrinkAtBed =
+          forecast.residualAtBedtimeIfDrinkMg - forecast.residualAtBedtimeMg;
+        const atBedIfDrink = forecast.residualAtBedtimeMg + perDrinkAtBed * qty;
+        const todayTotal =
+          forecast.todayTotalIfDrinkMg + (selectedItem?.caffeineMg ?? 0) * (qty - 1);
+        const bedTime = toHHMM(forecast.bedTime);
+        const inSleepTime = forecast.bedTime === forecast.at;
+        const [bh, bm] = bedTime.split(":").map(Number);
+        const cutoffMin = (((bh * 60 + bm - CUTOFF_HOURS_BEFORE_BED * 60) % 1440) + 1440) % 1440;
+        const cutoff = `${String(Math.floor(cutoffMin / 60)).padStart(2, "0")}:${String(cutoffMin % 60).padStart(2, "0")}`;
+        return {
+          now: forecast.residualAtBedtimeMg,
+          atBedIfDrink,
+          sleepSafe: atBedIfDrink < SLEEP_SAFE_MG,
+          todayTotal,
+          overLimit: todayTotal > safeLimit,
+          bedTime,
+          cutoff,
+          inSleepTime,
+        };
+      })()
+    : null;
 
   return (
     <div className="app-root">
@@ -496,6 +571,62 @@ export default function LifePage({ onNavigate }) {
           border-color: #4ecb96;
         }
 
+        .forecast-card {
+          border-radius: 14px;
+          padding: 14px 16px;
+          background: #f0fdf7;
+          border: 1px solid #d1fae5;
+          text-align: left;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .forecast-card.warn {
+          background: #fff1f2;
+          border-color: #fecdd3;
+        }
+        .forecast-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 12.5px;
+          font-weight: 700;
+          color: #475569;
+        }
+        .forecast-badge {
+          white-space: nowrap;
+          flex: none;
+          font-size: 11.5px;
+          font-weight: 700;
+          padding: 3px 9px;
+          border-radius: 99px;
+          background: #d1fae5;
+          color: #065f46;
+        }
+        .forecast-card.warn .forecast-badge {
+          background: #fecdd3;
+          color: #be123c;
+        }
+        .forecast-main {
+          font-size: 14px;
+          font-weight: 600;
+          color: #1e293b;
+          line-height: 1.5;
+        }
+        .forecast-main strong {
+          font-size: 20px;
+          font-weight: 800;
+          color: #0f172a;
+          font-variant-numeric: tabular-nums;
+        }
+        .forecast-sub {
+          font-size: 12px;
+          color: #64748b;
+          line-height: 1.5;
+        }
+        .forecast-sub b { color: #be123c; }
+
         @media (max-width: 1024px) {
           .dashboard-grid {
             grid-template-columns: 1fr;
@@ -519,8 +650,8 @@ export default function LifePage({ onNavigate }) {
           <div style={{ textAlign: "left" }}>
             <h1 className="page-title">오늘의 음료 섭취를 기록해 보세요</h1>
             <p className="page-subtitle">
-              일일 권고 섭취량(400mg) 기준으로 요일별 카페인 섭취량을 모니터링할
-              수 있습니다.
+              청소년 하루 권고량({safeLimit}mg) 기준으로 요일별 카페인 섭취량과
+              잠들 때 남는 카페인을 확인할 수 있습니다.
             </p>
           </div>
 
@@ -609,6 +740,39 @@ export default function LifePage({ onNavigate }) {
                 </select>
               </div>
 
+              {fc ? (
+                <div
+                  className={`forecast-card ${!fc.sleepSafe || fc.overLimit ? "warn" : ""}`}
+                  aria-live="polite"
+                >
+                  <div className="forecast-head">
+                    <span>
+                      {fc.inSleepTime ? "지금은 목표 수면 시간" : "잠들 때 남는 카페인"}
+                    </span>
+                    <span className="forecast-badge">
+                      {fc.sleepSafe ? "잠에 영향 적음" : "수면 방해 주의"}
+                    </span>
+                  </div>
+                  <div className="forecast-main">
+                    지금 마시면 {fc.inSleepTime ? "지금" : fc.bedTime}에{" "}
+                    <strong>{fc.atBedIfDrink}mg</strong>이 몸에 남아요
+                  </div>
+                  <div className="forecast-sub">
+                    안 마시면 {fc.now}mg · {SLEEP_SAFE_MG}mg 미만이면 잠에 영향이 적어요
+                    <br />
+                    {!fc.inSleepTime && <>오늘 마감 {fc.cutoff} · </>}
+                    마시면 오늘 {fc.todayTotal}/{safeLimit}mg
+                    {fc.overLimit && <b> · 권고량 초과</b>}
+                  </div>
+                </div>
+              ) : (
+                forecastError && (
+                  <div className="forecast-sub" style={{ textAlign: "left" }}>
+                    잔류량 예측을 불러오지 못했어요.
+                  </div>
+                )
+              )}
+
               <button
                 type="submit"
                 className="primary-action-btn"
@@ -642,8 +806,8 @@ export default function LifePage({ onNavigate }) {
                   viewBox="0 0 420 175"
                   style={{ width: "100%", height: "auto" }}
                 >
-                  {[0, 100, 200, 300, 400].map((val) => {
-                    const y = 140 - (val / 400) * 110;
+                  {chartTicks.map((val) => {
+                    const y = yOf(val);
                     return (
                       <g key={val}>
                         <line
@@ -653,7 +817,7 @@ export default function LifePage({ onNavigate }) {
                           y2={y}
                           stroke="#e2e8f0"
                           strokeWidth="1"
-                          strokeDasharray={val === 400 ? "4 3" : "0"}
+                          strokeDasharray="0"
                         />
                         <text
                           x="16"
@@ -667,6 +831,26 @@ export default function LifePage({ onNavigate }) {
                       </g>
                     );
                   })}
+
+                  <line
+                    x1="34"
+                    y1={yOf(safeLimit)}
+                    x2="395"
+                    y2={yOf(safeLimit)}
+                    stroke="#f43f5e"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 3"
+                  />
+                  <text
+                    x="395"
+                    y={yOf(safeLimit) - 4}
+                    fontSize="9.5"
+                    fill="#e11d48"
+                    textAnchor="end"
+                    fontWeight="700"
+                  >
+                    권고 {safeLimit}mg
+                  </text>
 
                   <polyline
                     fill="none"
@@ -721,10 +905,10 @@ export default function LifePage({ onNavigate }) {
                     </span>
                     <span
                       style={{
-                        color: selectedDayMg > 300 ? "#e11d48" : "#059669",
+                        color: isOverLimit ? "#e11d48" : "#059669",
                       }}
                     >
-                      {selectedDayMg} / 400mg
+                      {selectedDayMg} / {safeLimit}mg
                     </span>
                   </div>
                   <div className="meter-track">
@@ -733,7 +917,7 @@ export default function LifePage({ onNavigate }) {
                       style={{
                         width: `${safeRatio}%`,
                         backgroundColor:
-                          selectedDayMg > 300 ? "#f43f5e" : "#4ecb96",
+                          isOverLimit ? "#f43f5e" : "#4ecb96",
                       }}
                     />
                   </div>
@@ -836,13 +1020,13 @@ export default function LifePage({ onNavigate }) {
                   style={{
                     fontSize: 11.5,
                     fontWeight: 600,
-                    color: d.totalMg > 300 ? "#e11d48" : "#059669",
+                    color: d.totalMg > safeLimit ? "#e11d48" : "#059669",
                   }}
                 >
                   {d.totalMg === 0
                     ? "섭취 없음"
-                    : d.totalMg > 300
-                      ? "주의 필요"
+                    : d.totalMg > safeLimit
+                      ? "권고량 초과"
                       : "적정 수준"}
                 </span>
               </div>
