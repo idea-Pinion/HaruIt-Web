@@ -1,24 +1,13 @@
-import React, { useEffect, useState } from "react";
-import {
-  DEMO_CHANGE_EVENT,
-  cleanupDemoRecords,
-  countCreated,
-  isDemoMode,
-} from "./demoMode";
+import React, { useState } from "react";
+import { cleanupDemoRecords, isDemoMode } from "./demoMode";
+import { logout } from "../api/auth";
 
 // 시연 모드일 때만 헤더에 보이는 버튼.
-// 누르면 시연 중 만든 기록만 지우고, 홈 화면을 새로 불러와 다음 방문자를 맞을 준비를 한다.
+// 누르면 시연 중 만든 기록만 지우고 로그아웃한 뒤 로그인 화면으로 보낸다.
+// 다음 방문자는 로그인부터 다시 시연한다. (시연 모드 설정은 로그아웃해도 유지된다)
 export default function DemoEndButton() {
   const [enabled] = useState(() => isDemoMode());
-  const [count, setCount] = useState(() => countCreated());
   const [phase, setPhase] = useState("idle"); // idle | busy | done | error
-  const [result, setResult] = useState(null);
-
-  useEffect(() => {
-    const sync = () => setCount(countCreated());
-    window.addEventListener(DEMO_CHANGE_EVENT, sync);
-    return () => window.removeEventListener(DEMO_CHANGE_EVENT, sync);
-  }, []);
 
   if (!enabled) return null;
 
@@ -26,40 +15,44 @@ export default function DemoEndButton() {
     if (phase === "busy") return;
     setPhase("busy");
     const res = await cleanupDemoRecords();
-    setResult(res);
     if (res.failed > 0) {
       setPhase("error");
       return;
     }
     setPhase("done");
-    // 정리 결과를 잠깐 보여 준 뒤 홈으로 새로 고침 (화면 상태까지 초기화)
+    try {
+      await logout();
+    } catch {
+      // 서버 로그아웃이 실패해도 logout()이 로컬 로그인 정보는 지운다
+    }
+    // 새로 고침으로 화면 상태까지 초기화하고 로그인 화면에서 다시 시작
     window.setTimeout(() => {
-      window.location.assign("/?page=record");
-    }, 900);
+      window.location.assign("/?page=login");
+    }, 600);
   };
 
   const label = {
-    idle: count > 0 ? `시연 종료 · ${count}건 정리` : "시연 종료",
+    idle: "시연 종료",
     busy: "정리 중…",
-    done: `✓ ${result?.deleted ?? 0}건 정리 완료`,
-    error: `${result?.failed ?? 0}건 실패 · 다시 시도`,
+    done: "정리 완료",
+    error: "다시 시도",
   }[phase];
 
   return (
     <>
       <style>{`
         .demo-end-btn {
-          height: 38px;
-          padding: 0 14px 0 12px;
-          border-radius: 999px;
+          /* 헤더의 MY 버튼(.gnb-my-pill)과 같은 크기 */
+          padding: 6px 14px;
+          border-radius: 99px;
           border: 1px solid #fecaca;
           background: #fff5f5;
           color: #b91c1c;
-          font-size: 13.5px;
+          font-size: 13px;
           font-weight: 700;
           display: inline-flex;
           align-items: center;
-          gap: 8px;
+          gap: 7px;
           cursor: pointer;
           white-space: nowrap;
           transition: background-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
@@ -86,7 +79,7 @@ export default function DemoEndButton() {
         data-phase={phase}
         onClick={handleClick}
         disabled={phase === "busy" || phase === "done"}
-        title="시연 중에 만든 기록만 지우고 홈으로 돌아갑니다"
+        title="시연 중에 만든 기록만 지우고 로그아웃합니다"
       >
         <span className="demo-live-dot" aria-hidden="true" />
         {label}
