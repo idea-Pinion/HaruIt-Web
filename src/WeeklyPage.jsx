@@ -315,13 +315,30 @@ export default function WeeklyPage({ onNavigate }) {
     setAiComment(commentRes?.comment ? commentRes.comment : emptyText);
   };
 
+  // AI 코멘트는 처음 생성할 때 몇 초 걸리므로 차트와 따로 불러온다.
+  // 주차를 빠르게 바꿀 때 늦게 도착한 이전 주 코멘트가 덮어쓰지 않도록 요청 번호로 거른다.
+  const commentRequestRef = useRef(0);
+  const loadComment = (weekStart, title, emptyText) => {
+    const requestId = ++commentRequestRef.current;
+    setAiTitle(title);
+    setAiComment("AI가 기록을 분석하고 있어요...");
+    getWeeklyReportComment(weekStart)
+      .catch(() => null)
+      .then((commentRes) => {
+        if (requestId !== commentRequestRef.current) return;
+        applyComment(commentRes, emptyText);
+      });
+  };
+
   const fetchWeeklyData = async (weekStart) => {
     setIsLoading(true);
     try {
-      const [reportRes, commentRes] = await Promise.all([
-        getWeeklyReport(weekStart),
-        getWeeklyReportComment(weekStart).catch(() => null),
-      ]);
+      loadComment(
+        weekStart,
+        "AI 분석 코멘트",
+        "아직 해당 주차에 생성된 AI 분석 코멘트가 없습니다. 수면·공부·카페인 기록이 쌓이면 자동으로 분석해 드려요!",
+      );
+      const reportRes = await getWeeklyReport(weekStart);
 
       if (reportRes) {
         setLabel(`${reportRes.weekStart} ~ ${reportRes.weekEnd}`);
@@ -330,12 +347,6 @@ export default function WeeklyPage({ onNavigate }) {
         setChartLabels(DAYS);
         applyReport(reportRes, dates);
       }
-
-      setAiTitle("AI 분석 코멘트");
-      applyComment(
-        commentRes,
-        "아직 해당 주차에 생성된 AI 분석 코멘트가 없습니다. 수면·공부·카페인 기록이 쌓이면 자동으로 분석해 드려요!",
-      );
     } catch (err) {
       console.error("주간 리포트 조회 에러:", err);
       setAiComment("주간 리포트 데이터를 불러오지 못했어요.");
@@ -357,10 +368,12 @@ export default function WeeklyPage({ onNavigate }) {
         addDays(new Date(`${getCurrentWeekStart()}T00:00:00`), -7),
       );
 
-      const [rangeRes, commentRes] = await Promise.all([
-        getRangeReport(dates[0], dates[6]),
-        getWeeklyReportComment(lastWeekStart).catch(() => null),
-      ]);
+      loadComment(
+        lastWeekStart,
+        "AI 분석 코멘트 · 지난주",
+        "지난주 기록이 쌓이면 AI가 한 주를 분석해 드려요!",
+      );
+      const rangeRes = await getRangeReport(dates[0], dates[6]);
 
       setLabel(`최근 7일 (${dates[0].slice(5).replace("-", "/")} ~ ${dates[6].slice(5).replace("-", "/")})`);
       setChartLabels(
@@ -370,12 +383,6 @@ export default function WeeklyPage({ onNavigate }) {
         }),
       );
       applyReport(rangeRes, dates);
-
-      setAiTitle("AI 분석 코멘트 · 지난주");
-      applyComment(
-        commentRes,
-        "지난주 기록이 쌓이면 AI가 한 주를 분석해 드려요!",
-      );
     } catch (err) {
       console.error("최근 7일 리포트 조회 에러:", err);
       setAiComment("리포트 데이터를 불러오지 못했어요.");
