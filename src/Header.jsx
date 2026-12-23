@@ -6,10 +6,10 @@ const DROPDOWN_MENUS = {
     title: "기록",
     items: [
       { label: "수면 기록", sub: "Sleep Log", target: "sleep" },
-      { label: "학습 기록", sub: "Learning Record", target: "study" },
+      { label: "학습 기록", sub: "Study Log", target: "study" },
       {
         label: "생활 습관 기록",
-        sub: "Lifestyle Habit Tracking",
+        sub: "Habit Log",
         target: "life",
       },
     ],
@@ -17,8 +17,8 @@ const DROPDOWN_MENUS = {
   report: {
     title: "리포트",
     items: [
-      { label: "주간 리포트", sub: "Weekly Reports", target: "weekly" },
-      { label: "과거 기록 조회 리포트", sub: "Past Records", target: "last" },
+      { label: "주간 리포트", sub: "Weekly Report", target: "weekly" },
+      { label: "과거 기록 조회 리포트", sub: "History Report", target: "last" },
     ],
   },
 };
