@@ -10,13 +10,6 @@ type CreatedRecord = { kind: DemoRecordKind; id: number };
 
 const FLAG_KEY = "haruit_demo_mode";
 const CREATED_KEY = "haruit_demo_created";
-export const DEMO_CHANGE_EVENT = "haruit:demo-change";
-
-function notify() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(DEMO_CHANGE_EVENT));
-  }
-}
 
 function readCreated(): CreatedRecord[] {
   try {
@@ -68,11 +61,6 @@ export function syncDemoModeFromUrl() {
 export function rememberCreated(kind: DemoRecordKind, id: unknown) {
   if (!isDemoMode() || typeof id !== "number") return;
   writeCreated([...readCreated(), { kind, id }]);
-  notify();
-}
-
-export function countCreated(): number {
-  return readCreated().length;
 }
 
 // 시연 중 만든 기록만 삭제한다. 하나가 실패해도 나머지는 계속 지운다
@@ -95,6 +83,5 @@ export async function cleanupDemoRecords(): Promise<{ deleted: number; failed: n
 
   const failed = list.filter((_, i) => results[i].status === "rejected");
   writeCreated(failed);
-  notify();
   return { deleted: list.length - failed.length, failed: failed.length };
 }
