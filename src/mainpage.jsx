@@ -765,6 +765,8 @@ export default function MainPage({ onNavigate }) {
         }
 
         .ai-badge {
+          display: inline-flex;
+          align-items: center;
           font-size: 10.5px;
           font-weight: 800;
           color: #059669;
@@ -969,6 +971,15 @@ export default function MainPage({ onNavigate }) {
           font-size: 13.5px;
           resize: none;
           margin-top: 12px;
+        }
+
+        .memo-field.cheer-field {
+          border-color: #52C693;
+        }
+
+        .memo-field.cheer-field:focus {
+          outline: none;
+          box-shadow: 0 0 0 3px rgba(82, 198, 147, 0.15);
         }
 
         .modal-footer-actions {
@@ -1364,7 +1375,25 @@ export default function MainPage({ onNavigate }) {
                   <h2 className="widget-title">
                     {isAiGenerated ? "AI 응원함" : "나의 응원함"}
                   </h2>
-                  {isAiGenerated && <span className="ai-badge">AI</span>}
+                  {isAiGenerated && (
+                    <span className="ai-badge" role="img" aria-label="AI">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 8V4H8" />
+                        <rect x="4" y="8" width="16" height="12" rx="2" />
+                        <path d="M2 14h2M20 14h2M9 13v2M15 13v2" />
+                      </svg>
+                    </span>
+                  )}
                 </div>
 
                 <div className="ai-message-bubble">{aiCheerText}</div>
@@ -1374,7 +1403,7 @@ export default function MainPage({ onNavigate }) {
                 type="button"
                 className="primary-action-btn"
                 onClick={() => {
-                  setCheerInput(aiCheerText);
+                  setCheerInput("");
                   setCheerModalOpen(true);
                 }}
               >
@@ -1468,17 +1497,17 @@ export default function MainPage({ onNavigate }) {
           onClick={() => setCheerModalOpen(false)}
         >
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">응원 메시지 남기기</h3>
+            <h3 className="modal-title">오늘의 응원 적기</h3>
             <p className="modal-desc">
               오늘 나에게 건네고 싶은 한마디를 적어 보세요.
             </p>
 
             <form onSubmit={handleSaveCheer}>
               <textarea
-                className="memo-field"
+                className="memo-field cheer-field"
                 value={cheerInput}
                 onChange={(e) => setCheerInput(e.target.value)}
-                placeholder="응원 메시지를 입력해 주세요."
+                placeholder={aiCheerText}
               />
 
               <div className="modal-footer-actions">
