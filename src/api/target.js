@@ -14,7 +14,8 @@ async function request(path, options, fallbackMessage) {
     let message = fallbackMessage;
     try {
       const data = await response.json();
-      if (data?.message) message = data.message;
+      // 서버 에러 응답(ProblemDetail)은 사용자용 문구를 detail에 담는다
+      if (data?.detail) message = data.detail;
     } catch {
       // 본문이 JSON이 아니면 기본 메시지 사용
     }
