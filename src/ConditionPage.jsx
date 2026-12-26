@@ -46,13 +46,6 @@ export default function ConditionPage({ onNavigate }) {
   // 좌측: 컨디션 목표 상태
   const [conditionScore, setConditionScore] = useState(50);
   const [dailyOneLiner, setDailyOneLiner] = useState("");
-  const [goals, setGoals] = useState([
-    "잠 많이 자기 (최소 7시간 30분 확보)",
-    "오전 집중 학습 블록 2시간 완수하기",
-    "카페인 음료 오후 3시 이후 자제하기",
-  ]);
-  const [newGoalText, setNewGoalText] = useState("");
-  const [isAddingGoal, setIsAddingGoal] = useState(false);
 
   // 우측: 수면 학습 목표 상태
   const [fatigueScore, setFatigueScore] = useState(40);
@@ -132,14 +125,6 @@ export default function ConditionPage({ onNavigate }) {
     loadTargets();
   }, []);
 
-  const handleAddGoal = (e) => {
-    e.preventDefault();
-    if (!newGoalText.trim()) return;
-    setGoals([...goals, newGoalText.trim()]);
-    setNewGoalText("");
-    setIsAddingGoal(false);
-  };
-
   // 낙관적 업데이트: 먼저 화면을 바꾸고, 서버 요청이 실패하면 되돌린다
   const toggleRule = async (id) => {
     const target = rules.find((r) => r.id === id);
@@ -164,11 +149,11 @@ export default function ConditionPage({ onNavigate }) {
     const title = nextDayRule.trim();
     if (!title) return;
     if (title.length > MAX_TARGET_TITLE) {
-      showToast(`규칙은 ${MAX_TARGET_TITLE}자 이내로 적어 주세요.`);
+      showToast(`목표는 ${MAX_TARGET_TITLE}자 이내로 적어 주세요.`);
       return;
     }
     if (rules.some((r) => r.text === title)) {
-      showToast("이미 있는 규칙이에요.");
+      showToast("이미 있는 목표예요.");
       return;
     }
     try {
@@ -179,20 +164,23 @@ export default function ConditionPage({ onNavigate }) {
       ]);
       loadAchievement(created.targetId);
       setNextDayRule("");
-      showToast("규칙을 추가했어요. 오늘부터 체크할 수 있어요.");
+      showToast("목표를 추가했어요. 오늘부터 체크할 수 있어요.");
     } catch (err) {
-      showToast(err.message || "규칙을 추가하지 못했어요.");
+      showToast(err.message || "목표를 추가하지 못했어요.");
     }
   };
 
   const handleDeleteRule = async (e, id) => {
     e.stopPropagation();
+    const rule = rules.find((r) => r.id === id);
+    // 삭제하면 오늘 체크가 사라지고 목표가 종료되므로 한 번 확인한다
+    if (!window.confirm(`'${rule?.text ?? "이 목표"}'를 삭제할까요?`)) return;
     try {
       await deleteTarget(id);
       setRules((prev) => prev.filter((r) => r.id !== id));
-      showToast("규칙을 삭제했어요.");
+      showToast("목표를 삭제했어요.");
     } catch (err) {
-      showToast(err.message || "규칙을 삭제하지 못했어요.");
+      showToast(err.message || "목표를 삭제하지 못했어요.");
     }
   };
 
@@ -262,7 +250,7 @@ export default function ConditionPage({ onNavigate }) {
       .join(", ");
     const memoToSave =
       dailyOneLiner.trim() ||
-      (checkedSummary ? `지킨 규칙: ${checkedSummary}` : "규칙 체크 완료");
+      (checkedSummary ? `지킨 목표: ${checkedSummary}` : "목표 체크 완료");
 
     await persistCondition(memoToSave);
   };
@@ -422,8 +410,7 @@ export default function ConditionPage({ onNavigate }) {
               오늘의 컨디션과 생활 목표를 설정해 보세요
             </h1>
             <p className="page-subtitle">
-              하루 컨디션과 피곤도를 점검하고, 내일 실천할 수면·학습 규칙을
-              관리합니다.
+              하루 컨디션과 피곤도를 점검하고, 수면·학습 목표를 매일 체크합니다.
             </p>
           </div>
 
@@ -436,7 +423,7 @@ export default function ConditionPage({ onNavigate }) {
               <span>피곤도 상태</span>
               <strong>{fatigueLabel}</strong>
               <span style={{ color: "#e2e8f0" }}>|</span>
-              <span>지킨 규칙</span>
+              <span>지킨 목표</span>
               <strong>
                 {checkedRuleCount} / {rules.length}개
               </strong>
@@ -488,71 +475,6 @@ export default function ConditionPage({ onNavigate }) {
                 />
               </div>
 
-              <div className="section-block">
-                <div className="field-label">
-                  <span>목표</span>
-                  <button
-                    type="button"
-                    className="add-goal-btn"
-                    onClick={() => setIsAddingGoal(!isAddingGoal)}
-                    title="목표 추가"
-                  >
-                    +
-                  </button>
-                </div>
-
-                {isAddingGoal && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      type="text"
-                      className="web-input"
-                      style={{ height: 40 }}
-                      placeholder="새 목표를 입력하세요"
-                      value={newGoalText}
-                      onChange={(e) => setNewGoalText(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddGoal}
-                      style={{
-                        padding: "0 14px",
-                        borderRadius: 10,
-                        border: "none",
-                        background: "#4ecb96",
-                        color: "#fff",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        flexShrink: 0,
-                      }}
-                    >
-                      추가
-                    </button>
-                  </div>
-                )}
-
-                <ul className="goal-ul">
-                  {goals.map((g, idx) => (
-                    <li key={idx} className="goal-li">
-                      <span>• {g}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setGoals(goals.filter((_, i) => i !== idx))
-                        }
-                        style={{
-                          border: "none",
-                          background: "transparent",
-                          color: "#94a3b8",
-                          fontSize: 12,
-                          cursor: "pointer",
-                        }}
-                      >
-                        삭제
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -607,11 +529,11 @@ export default function ConditionPage({ onNavigate }) {
               </div>
 
               <div className="section-block">
-                <label className="field-label">규칙 (오늘 지킨 것 선택)</label>
+                <label className="field-label">목표 (오늘 지킨 것 체크)</label>
                 <div className="rule-list">
                   {rulesLoaded && rules.length === 0 && (
                     <p className="rule-empty">
-                      아직 규칙이 없어요. 주간 리포트의 AI 추천 목표를 추가하거나 아래에서 직접 만들어 보세요.
+                      아직 목표가 없어요. 주간 리포트의 AI 추천 목표를 추가하거나 아래에서 직접 만들어 보세요.
                     </p>
                   )}
                   {rules.map((r) => (
@@ -654,7 +576,7 @@ export default function ConditionPage({ onNavigate }) {
               </div>
 
               <div className="section-block">
-                <label className="field-label">규칙 추가</label>
+                <label className="field-label">목표 추가</label>
                 <div className="rule-add-row">
                   <input
                     type="text"
