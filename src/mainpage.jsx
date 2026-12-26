@@ -1175,8 +1175,6 @@ export default function MainPage({ onNavigate }) {
 
       <div className="page-container">
         <TonightBanner onNavigate={onNavigate} />
-        
-        <div className="welcome-strip"></div>
         <div className="welcome-strip">
           <div className="title-area">
             <h1 className="page-title">오늘의 하루를 기록해 보세요</h1>
