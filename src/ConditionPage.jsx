@@ -6,6 +6,16 @@ import {
   updateConditionRecord,
   deleteConditionRecord,
 } from "./api/condition";
+import {
+  getTargets,
+  createTarget,
+  deleteTarget,
+  checkTarget,
+  uncheckTarget,
+  getTargetAchievement,
+} from "./api/target";
+
+const MAX_TARGET_TITLE = 50;
 
 function formatLocalDate(dateObj) {
   const y = dateObj.getFullYear();
@@ -46,11 +56,10 @@ export default function ConditionPage({ onNavigate }) {
 
   // 우측: 수면 학습 목표 상태
   const [fatigueScore, setFatigueScore] = useState(40);
-  const [rules, setRules] = useState([
-    { id: 1, text: "고 카페인 음료 줄이기", checked: false },
-    { id: 2, text: "저녁에 일찍 잠에 들기", checked: true },
-    { id: 3, text: "잠들기 전 핸드폰 사용하지 않기", checked: false },
-  ]);
+  // 규칙 = 서버 목표(/targets). 오늘 체크 여부와 달성률을 함께 보여 준다
+  const [rules, setRules] = useState([]); // { id, text, checked, rate, checkedDays, totalDays }
+  const [rulesLoaded, setRulesLoaded] = useState(false);
+  const [ruleBusyId, setRuleBusyId] = useState(null);
   const [nextDayRule, setNextDayRule] = useState("");
   const [toastMsg, setToastMsg] = useState("");
 
@@ -87,6 +96,42 @@ export default function ConditionPage({ onNavigate }) {
     loadConditions();
   }, [todayStr]);
 
+  const loadAchievement = async (targetId) => {
+    try {
+      const a = await getTargetAchievement(targetId);
+      setRules((prev) =>
+        prev.map((r) =>
+          r.id === targetId
+            ? { ...r, rate: a.rate, checkedDays: a.checkedDays, totalDays: a.totalDays }
+            : r,
+        ),
+      );
+    } catch {
+      // 달성률은 보조 정보라 실패해도 목록은 그대로 둔다
+    }
+  };
+
+  useEffect(() => {
+    const loadTargets = async () => {
+      try {
+        const list = await getTargets();
+        const mapped = (Array.isArray(list) ? list : []).map((t) => ({
+          id: t.targetId,
+          text: t.title,
+          checked: Boolean(t.checkedToday),
+          rate: null,
+        }));
+        setRules(mapped);
+        mapped.forEach((r) => loadAchievement(r.id));
+      } catch (err) {
+        console.error("목표 조회 에러:", err);
+      } finally {
+        setRulesLoaded(true);
+      }
+    };
+    loadTargets();
+  }, []);
+
   const handleAddGoal = (e) => {
     e.preventDefault();
     if (!newGoalText.trim()) return;
@@ -95,10 +140,60 @@ export default function ConditionPage({ onNavigate }) {
     setIsAddingGoal(false);
   };
 
-  const toggleRule = (id) => {
-    setRules(
-      rules.map((r) => (r.id === id ? { ...r, checked: !r.checked } : r)),
-    );
+  // 낙관적 업데이트: 먼저 화면을 바꾸고, 서버 요청이 실패하면 되돌린다
+  const toggleRule = async (id) => {
+    const target = rules.find((r) => r.id === id);
+    if (!target || ruleBusyId === id) return;
+    const nextChecked = !target.checked;
+
+    setRuleBusyId(id);
+    setRules((prev) => prev.map((r) => (r.id === id ? { ...r, checked: nextChecked } : r)));
+    try {
+      if (nextChecked) await checkTarget(id, todayStr);
+      else await uncheckTarget(id, todayStr);
+      loadAchievement(id);
+    } catch (err) {
+      setRules((prev) => prev.map((r) => (r.id === id ? { ...r, checked: !nextChecked } : r)));
+      showToast(err.message || "체크를 저장하지 못했어요.");
+    } finally {
+      setRuleBusyId(null);
+    }
+  };
+
+  const handleAddRule = async () => {
+    const title = nextDayRule.trim();
+    if (!title) return;
+    if (title.length > MAX_TARGET_TITLE) {
+      showToast(`규칙은 ${MAX_TARGET_TITLE}자 이내로 적어 주세요.`);
+      return;
+    }
+    if (rules.some((r) => r.text === title)) {
+      showToast("이미 있는 규칙이에요.");
+      return;
+    }
+    try {
+      const created = await createTarget(title);
+      setRules((prev) => [
+        { id: created.targetId, text: created.title, checked: false, rate: null },
+        ...prev,
+      ]);
+      loadAchievement(created.targetId);
+      setNextDayRule("");
+      showToast("규칙을 추가했어요. 오늘부터 체크할 수 있어요.");
+    } catch (err) {
+      showToast(err.message || "규칙을 추가하지 못했어요.");
+    }
+  };
+
+  const handleDeleteRule = async (e, id) => {
+    e.stopPropagation();
+    try {
+      await deleteTarget(id);
+      setRules((prev) => prev.filter((r) => r.id !== id));
+      showToast("규칙을 삭제했어요.");
+    } catch (err) {
+      showToast(err.message || "규칙을 삭제하지 못했어요.");
+    }
   };
 
   const persistCondition = async (memoText) => {
@@ -161,17 +256,7 @@ export default function ConditionPage({ onNavigate }) {
 
   const handleSaveRoutine = async (e) => {
     e.preventDefault();
-    let updatedRules = rules;
-    if (nextDayRule.trim()) {
-      updatedRules = [
-        ...rules,
-        { id: Date.now(), text: nextDayRule.trim(), checked: false },
-      ];
-      setRules(updatedRules);
-      setNextDayRule("");
-    }
-
-    const checkedSummary = updatedRules
+    const checkedSummary = rules
       .filter((r) => r.checked)
       .map((r) => r.text)
       .join(", ");
@@ -284,6 +369,22 @@ export default function ConditionPage({ onNavigate }) {
           background: #4ecb96; border-color: #4ecb96; color: #ffffff;
           box-shadow: 0 4px 12px rgba(78, 203, 150, 0.25);
         }
+        .rule-pill-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .rule-text { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rule-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .rule-rate { font-size: 12px; font-weight: 800; opacity: 0.85; }
+        .rule-delete {
+          width: 24px; height: 24px; border-radius: 7px; border: none; background: transparent;
+          color: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0.55;
+        }
+        .rule-delete:hover { opacity: 1; background: rgba(15, 23, 42, 0.08); }
+        .rule-empty { font-size: 13.5px; color: #64748b; line-height: 1.6; text-align: left; margin: 0; }
+        .rule-add-row { display: flex; gap: 8px; }
+        .rule-add-btn {
+          flex-shrink: 0; height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid #bbf7d0;
+          background: #ecfdf5; color: #047857; font-size: 14px; font-weight: 800; cursor: pointer;
+        }
+        .rule-add-btn:hover { background: #d1fae5; }
 
         .save-btn {
           width: 100%; height: 48px; border-radius: 12px; border: none;
@@ -506,31 +607,72 @@ export default function ConditionPage({ onNavigate }) {
               </div>
 
               <div className="section-block">
-                <label className="field-label">규칙 (지킨 것 선택)</label>
+                <label className="field-label">규칙 (오늘 지킨 것 선택)</label>
                 <div className="rule-list">
+                  {rulesLoaded && rules.length === 0 && (
+                    <p className="rule-empty">
+                      아직 규칙이 없어요. 주간 리포트의 AI 추천 목표를 추가하거나 아래에서 직접 만들어 보세요.
+                    </p>
+                  )}
                   {rules.map((r) => (
-                    <button
+                    <div
                       key={r.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={r.checked}
                       className={`rule-pill-btn ${r.checked ? "active" : ""}`}
                       onClick={() => toggleRule(r.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggleRule(r.id);
+                        }
+                      }}
                     >
-                      {r.checked ? "✓ " : ""}
-                      {r.text}
-                    </button>
+                      <span className="rule-text">
+                        {r.checked ? "✓ " : ""}
+                        {r.text}
+                      </span>
+                      <span className="rule-meta">
+                        {typeof r.rate === "number" && (
+                          <span className="rule-rate">달성률 {Math.round(r.rate)}%</span>
+                        )}
+                        <button
+                          type="button"
+                          className="rule-delete"
+                          aria-label={`${r.text} 삭제`}
+                          onClick={(e) => handleDeleteRule(e, r.id)}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    </div>
                   ))}
                 </div>
               </div>
 
               <div className="section-block">
-                <label className="field-label">규칙 생성 (내일 반영)</label>
-                <input
-                  type="text"
-                  className="web-input"
-                  placeholder="예: 자기 10분 전 핸드폰 사용하지 않기"
-                  value={nextDayRule}
-                  onChange={(e) => setNextDayRule(e.target.value)}
-                />
+                <label className="field-label">규칙 추가</label>
+                <div className="rule-add-row">
+                  <input
+                    type="text"
+                    className="web-input"
+                    placeholder="예: 자기 10분 전 핸드폰 사용하지 않기"
+                    value={nextDayRule}
+                    maxLength={MAX_TARGET_TITLE}
+                    onChange={(e) => setNextDayRule(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter로 폼 전체(컨디션 저장)가 제출되지 않게 규칙 추가만 한다
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddRule();
+                      }
+                    }}
+                  />
+                  <button type="button" className="rule-add-btn" onClick={handleAddRule}>
+                    추가
+                  </button>
+                </div>
               </div>
             </div>
 
