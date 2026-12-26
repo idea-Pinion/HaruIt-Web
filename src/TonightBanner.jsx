@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { getSleepPlan } from "./api/plan";
 
-// 메인 화면 상단 "오늘 밤" 배너.
+// 메인 화면 KPI 줄 맨 앞의 "오늘 밤" 칩.
 // 서버의 수면 계획(/plan/sleep)으로 카페인 마감까지 남은 시간과
 // 목표 취침 시각에 몸에 남아 있을 카페인 예측량을 보여 준다.
 
@@ -10,16 +10,20 @@ function toDate(localDateTime) {
   return localDateTime ? new Date(localDateTime) : null;
 }
 
-function formatClock(date) {
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function formatRemaining(ms) {
+function Remaining({ ms }) {
   const totalMinutes = Math.max(0, Math.floor(ms / 60000));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}분`;
-  return `${hours}시간 ${minutes}분`;
+  return (
+    <>
+      {hours > 0 && (
+        <>
+          <strong>{hours}</strong>시간{" "}
+        </>
+      )}
+      <strong>{minutes}</strong>분
+    </>
+  );
 }
 
 export default function TonightBanner({ onNavigate }) {
@@ -29,7 +33,7 @@ export default function TonightBanner({ onNavigate }) {
   const load = useCallback(() => {
     getSleepPlan()
       .then(setPlan)
-      .catch(() => setPlan(null)); // 실패하면 배너를 숨긴다 (메인 화면은 그대로 동작)
+      .catch(() => setPlan(null)); // 실패하면 칩을 숨긴다 (메인 화면은 그대로 동작)
   }, []);
 
   useEffect(() => {
@@ -53,139 +57,111 @@ export default function TonightBanner({ onNavigate }) {
   const bed = toDate(plan.bedTime);
   if (!cutoff || !bed) return null;
 
-  const beforeCutoff = now < cutoff;
-  const beforeBed = now < bed;
   const residual = plan.caffeineAtBedtimeMg ?? 0;
   const safe = plan.caffeineSafe;
 
-  let headline;
-  if (beforeCutoff) {
-    headline = (
+  let status;
+  if (now < cutoff) {
+    status = (
       <>
-        카페인 마감까지 <strong>{formatRemaining(cutoff - now)}</strong>
-        <span className="tb-sub"> ({formatClock(cutoff)}까지)</span>
+        카페인 마감 <Remaining ms={cutoff - now} /> 남음
       </>
     );
-  } else if (beforeBed) {
-    headline = (
-      <>
-        카페인 마감 시간이 지났어요 <span className="tb-sub">· 지금부터는 디카페인으로</span>
-      </>
-    );
+  } else if (now < bed) {
+    status = <>카페인 마감 지남</>;
   } else {
-    headline = <>목표 취침 시각이 지났어요 <span className="tb-sub">· 오늘은 여기까지!</span></>;
+    status = <>목표 취침 시각 지남</>;
   }
 
+  const content = (
+    <>
+      <span className="tb-icon" aria-hidden="true">🌙</span>
+      <span>{status}</span>
+      <span className="tb-divider" aria-hidden="true" />
+      <span>
+        잠들 때 <strong>{residual}</strong>mg
+      </span>
+      <span className="tb-badge">{safe ? "OK" : "주의"}</span>
+    </>
+  );
+
   return (
-    <section className={`tonight-banner ${safe ? "is-safe" : "is-warn"}`} aria-label="오늘 밤 수면 준비">
+    <>
       <style>{`
-        .tonight-banner {
-          display: flex;
+        .tonight-chip {
+          display: inline-flex;
           align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 12px 20px;
-          padding: 14px 18px;
-          margin-bottom: 18px;
-          border-radius: 14px;
-          border: 1px solid #d1fae5;
-          background: linear-gradient(90deg, #ecfdf5 0%, #f8fafc 100%);
-          text-align: left;
-        }
-        .tonight-banner.is-warn {
-          border-color: #fde68a;
-          background: linear-gradient(90deg, #fffbeb 0%, #f8fafc 100%);
-        }
-        .tb-label {
-          display: inline-block;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 0.4px;
-          color: #059669;
-          margin-bottom: 4px;
-        }
-        .is-warn .tb-label { color: #b45309; }
-        .tb-headline {
-          font-size: 16px;
-          font-weight: 700;
-          color: #0f172a;
+          gap: 7px;
+          padding: 6px 8px 6px 12px;
+          border-radius: 10px;
+          border: 1px solid #bbf7d0;
+          background: #f0fdf4;
+          font-size: 12px;
           line-height: 1.4;
+          color: #166534;
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
         }
-        .tb-headline strong { font-weight: 900; }
-        .tb-sub { font-size: 13px; font-weight: 500; color: #64748b; }
-        .tb-right {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 10px;
+        .tonight-chip.is-warn {
+          border-color: #fde68a;
+          background: #fffbeb;
+          color: #92400e;
         }
-        .tb-residual {
-          font-size: 13px;
-          color: #334155;
-        }
-        .tb-residual strong { font-size: 16px; font-weight: 900; color: #0f172a; }
-        .tb-badge {
-          font-size: 12px;
+        .tonight-chip strong {
           font-weight: 800;
-          padding: 4px 10px;
-          border-radius: 99px;
-          background: #d1fae5;
-          color: #047857;
+          color: inherit;
         }
-        .is-warn .tb-badge { background: #fef3c7; color: #b45309; }
-        .tb-action {
-          font-size: 12px;
+        button.tonight-chip { cursor: pointer; font-family: inherit; }
+        button.tonight-chip:hover { filter: brightness(0.98); }
+        .tb-icon { font-size: 12px; }
+        .tb-divider {
+          width: 1px;
+          height: 11px;
+          background: currentColor;
+          opacity: 0.25;
+        }
+        .tb-badge {
+          font-size: 11px;
           font-weight: 700;
-          padding: 6px 12px;
-          border-radius: 99px;
-          border: 1px solid #cbd5e1;
-          background: #ffffff;
-          color: #334155;
-          cursor: pointer;
+          padding: 1px 7px;
+          border-radius: 6px;
+          background: #dcfce7;
+          color: #15803d;
         }
-        .tb-action:hover { border-color: #4ecb96; color: #047857; }
+        .is-warn .tb-badge {
+          background: #fef3c7;
+          color: #b45309;
+        }
 
-        html[data-theme="dark"] .tonight-banner {
-          background: linear-gradient(90deg, #0f2a22 0%, #131c31 100%);
+        html[data-theme="dark"] .tonight-chip {
+          background: #0f2a22;
           border-color: #1e3a32;
+          color: #86efac;
         }
-        html[data-theme="dark"] .tonight-banner.is-warn {
-          background: linear-gradient(90deg, #2a2210 0%, #131c31 100%);
+        html[data-theme="dark"] .tonight-chip.is-warn {
+          background: #2a2210;
           border-color: #3f3416;
+          color: #fcd34d;
         }
-        html[data-theme="dark"] .tb-headline,
-        html[data-theme="dark"] .tb-residual strong { color: #f8fafc; }
-        html[data-theme="dark"] .tb-residual { color: #cbd5e1; }
-        html[data-theme="dark"] .tb-sub { color: #94a3b8; }
-        html[data-theme="dark"] .tb-action {
-          background: #0f172a;
-          border-color: #334155;
-          color: #e2e8f0;
-        }
-
-        @media (max-width: 640px) {
-          .tonight-banner { padding: 12px 14px; }
-          .tb-headline { font-size: 15px; }
-          .tb-right { width: 100%; justify-content: space-between; }
-        }
+        html[data-theme="dark"] .tb-badge { background: #14532d; color: #bbf7d0; }
+        html[data-theme="dark"] .is-warn .tb-badge { background: #422006; color: #fde68a; }
       `}</style>
 
-      <div>
-        <span className="tb-label">오늘 밤 · 목표 취침 {formatClock(bed)}</span>
-        <div className="tb-headline">{headline}</div>
-      </div>
-
-      <div className="tb-right">
-        <span className="tb-residual">
-          잠들 때 몸에 남을 카페인 <strong>{residual}mg</strong>
-        </span>
-        <span className="tb-badge">{safe ? "숙면 OK" : "수면 방해 주의"}</span>
-        {onNavigate && (
-          <button type="button" className="tb-action" onClick={() => onNavigate("life")}>
-            카페인 기록
-          </button>
-        )}
-      </div>
-    </section>
+      {onNavigate ? (
+        <button
+          type="button"
+          className={`tonight-chip ${safe ? "is-safe" : "is-warn"}`}
+          onClick={() => onNavigate("life")}
+          title="카페인 기록하러 가기"
+          aria-label="오늘 밤 카페인 마감과 예상 잔류량, 카페인 기록으로 이동"
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={`tonight-chip ${safe ? "is-safe" : "is-warn"}`} aria-label="오늘 밤 카페인 마감과 예상 잔류량">
+          {content}
+        </div>
+      )}
+    </>
   );
 }
