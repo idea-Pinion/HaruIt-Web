@@ -6,6 +6,7 @@ import {
   getRangeReport,
 } from "./api/report";
 import { getRecentSleepDate } from "./api/sleep";
+import { createTarget, getTargets } from "./api/target";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -311,8 +312,35 @@ export default function WeeklyPage({ onNavigate }) {
     setAvgSleep(formatSleepAvg(report?.summary?.avgSleepMinutes));
   };
 
+  // 서버가 주간 지표로 고른 추천 목표 (없으면 null). 이미 있는 목표면 "추가됨"으로 보여 준다
+  const [suggestedGoal, setSuggestedGoal] = useState(null);
+  const [targetTitles, setTargetTitles] = useState([]);
+  const [isAddingGoal, setIsAddingGoal] = useState(false);
+  const [goalError, setGoalError] = useState("");
+
+  useEffect(() => {
+    getTargets()
+      .then((list) => setTargetTitles((Array.isArray(list) ? list : []).map((t) => t.title)))
+      .catch(() => {});
+  }, []);
+
+  const handleAddSuggestedGoal = async () => {
+    if (!suggestedGoal || isAddingGoal) return;
+    setIsAddingGoal(true);
+    setGoalError("");
+    try {
+      const created = await createTarget(suggestedGoal);
+      setTargetTitles((prev) => [...prev, created?.title ?? suggestedGoal]);
+    } catch (err) {
+      setGoalError(err.message || "목표를 추가하지 못했어요.");
+    } finally {
+      setIsAddingGoal(false);
+    }
+  };
+
   const applyComment = (commentRes, emptyText) => {
     setAiComment(commentRes?.comment ? commentRes.comment : emptyText);
+    setSuggestedGoal(commentRes?.suggestedGoal || null);
   };
 
   // AI 코멘트는 처음 생성할 때 몇 초 걸리므로 차트와 따로 불러온다.
@@ -322,6 +350,8 @@ export default function WeeklyPage({ onNavigate }) {
     const requestId = ++commentRequestRef.current;
     setAiTitle(title);
     setAiComment("AI가 기록을 분석하고 있어요...");
+    setSuggestedGoal(null);
+    setGoalError("");
     getWeeklyReportComment(weekStart)
       .catch(() => null)
       .then((commentRes) => {
@@ -496,6 +526,23 @@ export default function WeeklyPage({ onNavigate }) {
         }
         .ai-title { font-size: 16.5px; font-weight: 800; color: #065f46; text-align: left; }
         .ai-body { font-size: 14.5px; color: #1e293b; line-height: 1.75; white-space: pre-line; text-align: left; }
+        .goal-suggest {
+          display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+          margin-top: 16px; padding: 12px 14px; border-radius: 14px;
+          background: #ffffff; border: 1px solid #bbf7d0;
+        }
+        .goal-suggest-label { font-size: 12px; font-weight: 800; color: #059669; }
+        .goal-suggest-title { font-size: 15px; font-weight: 800; color: #0f172a; flex: 1; min-width: 180px; text-align: left; }
+        .goal-suggest-btn {
+          height: 36px; padding: 0 14px; border-radius: 99px; border: none;
+          background: #4ecb96; color: #ffffff; font-size: 13px; font-weight: 800; cursor: pointer;
+        }
+        .goal-suggest-btn:hover:not(:disabled) { background: #3ab984; }
+        .goal-suggest-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .goal-suggest-btn.done,
+        .goal-suggest-btn.done:hover:not(:disabled) { background: #ecfdf5; color: #047857; border: 1px solid #bbf7d0; }
+        .goal-suggest-btn.done:hover:not(:disabled) { background: #d1fae5; }
+        .goal-suggest-error { width: 100%; font-size: 12.5px; color: #dc2626; text-align: left; }
 
         @media (max-width: 960px) {
           .filter-toolbar, .charts-grid-2 { grid-template-columns: 1fr; }
@@ -674,6 +721,32 @@ export default function WeeklyPage({ onNavigate }) {
             <h3 className="ai-title">{aiTitle}</h3>
           </div>
           <p key={aiComment} className="ai-body">{aiComment}</p>
+
+          {suggestedGoal && (
+            <div className="goal-suggest">
+              <span className="goal-suggest-label">이번 주 추천 목표</span>
+              <strong className="goal-suggest-title">{suggestedGoal}</strong>
+              {targetTitles.includes(suggestedGoal) ? (
+                <button
+                  type="button"
+                  className="goal-suggest-btn done"
+                  onClick={() => onNavigate && onNavigate("condition")}
+                >
+                  ✓ 목표에 추가됨 · 목표에서 체크하기
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="goal-suggest-btn"
+                  onClick={handleAddSuggestedGoal}
+                  disabled={isAddingGoal}
+                >
+                  {isAddingGoal ? "추가 중..." : "+ 이번 주 목표로 추가"}
+                </button>
+              )}
+              {goalError && <span className="goal-suggest-error">{goalError}</span>}
+            </div>
+          )}
         </section>
       </div>
     </div>
