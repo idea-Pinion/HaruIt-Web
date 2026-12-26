@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { getSleepPlan } from "../api/plan";
+import { getSleepPlan } from "./api/plan";
 
 // 메인 화면 상단 "오늘 밤" 배너.
 // 서버의 수면 계획(/plan/sleep)으로 카페인 마감까지 남은 시간과
