@@ -1202,6 +1202,7 @@ export default function MainPage({ onNavigate }) {
             min-height: 0;
             padding: 12px 14px;
             container-type: size;
+            justify-content: center;
           }
           .analog-face {
             --face: clamp(112px, min(calc(100cqh - 150px), calc(100cqw - 24px)), 280px);
