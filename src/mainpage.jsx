@@ -1169,12 +1169,64 @@ export default function MainPage({ onNavigate }) {
             padding: 22px 20px 32px;
           }
         }
+
+        /* 데스크톱: 배너·달력·집중 타이머·AI 응원함이 스크롤 없이 한 화면에 들어오게 한다.
+           페이지를 화면 높이에 고정하고, 남는 높이를 달력 줄(1fr)과 응원함이 나눠 갖는다. */
+        @media (min-width: 1181px) {
+          .app-root { height: 100vh; height: 100dvh; min-height: 0; }
+          .page-container {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            padding-top: 18px;
+            padding-bottom: 18px;
+            overflow-y: auto; /* 아주 작은 화면에서만 스크롤 */
+          }
+          .welcome-strip { margin-bottom: 14px; }
+          .content-grid { flex: 1; min-height: 0; align-items: stretch; }
+          .calendar-box { min-height: 0; }
+          .days-table {
+            grid-template-rows: repeat(var(--rows, 5), minmax(52px, 1fr));
+            min-height: 0;
+          }
+          .side-col { min-height: 0; gap: 14px; }
+          .widget-header { margin-bottom: 10px; }
+          /* 남는 높이는 집중 타이머가 가져가고, 응원함은 내용 높이만 쓴다 */
+          .side-col > .widget-card:first-child { flex: 1; min-height: 0; }
+          .widget-card.cheer-card { flex: none; }
+          .ai-message-bubble { min-height: 56px; flex: none; }
+          /* 시계 크기를 타이머 영역 높이에 맞춘다 (cqh: 이 영역 높이의 1%) */
+          .clock-stage {
+            flex: 1;
+            min-height: 0;
+            padding: 12px 14px;
+            container-type: size;
+          }
+          .analog-face {
+            --face: clamp(112px, min(calc(100cqh - 150px), calc(100cqw - 24px)), 280px);
+            width: var(--face);
+            height: var(--face);
+            flex-shrink: 0;
+          }
+          .hour-tick { transform-origin: 50% calc(var(--face) / 2 - 7px); }
+        }
+
+        /* 높이가 낮은 화면(노트북 등): 숫자 칸·여백을 줄이고 부제를 숨긴다 */
+        @media (min-width: 1181px) and (max-height: 900px) {
+          .digital-readout { margin-top: 10px; }
+          .digit-segment { height: 40px; font-size: 21px; }
+          .timer-controls { margin-top: 10px; }
+        }
+        @media (min-width: 1181px) and (max-height: 780px) {
+          .page-title { font-size: 20px; }
+          .page-subtitle { display: none; }
+        }
       `}</style>
 
       <Header activeNav="record" onNavigate={onNavigate} />
 
       <div className="page-container">
-        <TonightBanner onNavigate={onNavigate} />
         <div className="welcome-strip">
           <div className="title-area">
             <h1 className="page-title">오늘의 하루를 기록해 보세요</h1>
@@ -1184,6 +1236,7 @@ export default function MainPage({ onNavigate }) {
           </div>
 
           <div className="kpi-row">
+            <TonightBanner onNavigate={onNavigate} />
             <div className="kpi-chip">
               <span>이번 달 기록</span>
               <strong>{totalLogged}일</strong>
@@ -1395,7 +1448,7 @@ export default function MainPage({ onNavigate }) {
                     className="needle"
                     style={{
                       width: 3.5,
-                      height: 41,
+                      height: "23.3%", // 반지름의 47%
                       background: "#0f172a",
                       marginLeft: -1.75,
                       transform: `rotate(${hourDeg}deg)`,
@@ -1405,7 +1458,7 @@ export default function MainPage({ onNavigate }) {
                     className="needle"
                     style={{
                       width: 2.5,
-                      height: 58,
+                      height: "33%", // 반지름의 66%
                       background: "#059669",
                       marginLeft: -1.25,
                       transform: `rotate(${minuteDeg}deg)`,
@@ -1415,7 +1468,7 @@ export default function MainPage({ onNavigate }) {
                     className="needle"
                     style={{
                       width: 2,
-                      height: 70,
+                      height: "39.8%", // 반지름의 80%
                       background: "#ef4444",
                       marginLeft: -1,
                       transform: `rotate(${secondDeg}deg)`,
