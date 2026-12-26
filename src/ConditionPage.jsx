@@ -623,6 +623,8 @@ export default function ConditionPage({ onNavigate }) {
                       className={`rule-pill-btn ${r.checked ? "active" : ""}`}
                       onClick={() => toggleRule(r.id)}
                       onKeyDown={(e) => {
+                        // 안쪽 삭제(×) 버튼에서 올라온 키 입력은 무시한다 (삭제 대신 체크가 되는 것 방지)
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           toggleRule(r.id);
