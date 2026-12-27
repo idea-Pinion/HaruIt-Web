@@ -4,7 +4,7 @@
 
 import { handleUnauthorizedResponse } from "../api/authSession";
 
-export type DemoRecordKind = "sleep" | "caffeine" | "study" | "condition";
+export type DemoRecordKind = "sleep" | "caffeine" | "study" | "condition" | "target";
 
 type CreatedRecord = { kind: DemoRecordKind; id: number };
 
@@ -57,18 +57,44 @@ export function syncDemoModeFromUrl() {
   }
 }
 
-// 기록 생성 API가 성공하면 호출한다. 시연 모드가 아니면 아무것도 하지 않는다
+// 기록·목표 생성 API가 성공하면 호출한다. 시연 모드가 아니면 아무것도 하지 않는다
 export function rememberCreated(kind: DemoRecordKind, id: unknown) {
   if (!isDemoMode() || typeof id !== "number") return;
   writeCreated([...readCreated(), { kind, id }]);
 }
 
-// 시연 중 만든 기록만 삭제한다. 하나가 실패해도 나머지는 계속 지운다
+function deletePath({ kind, id }: CreatedRecord) {
+  return kind === "target" ? `/api/targets/${id}` : `/api/records/${kind}/${id}`;
+}
+
+// 진행 중인 집중 타이머가 있으면 먼저 정지한다.
+// 1분 이상이면 학습 기록이 생기므로 그 id를 돌려줘 함께 지운다 (다음 방문자에게 타이머가 이어지지 않게)
+async function stopRunningTimer(): Promise<CreatedRecord | null> {
+  try {
+    const status = await fetch("/api/timer", { credentials: "include" });
+    await handleUnauthorizedResponse(status);
+    if (!status.ok) return null;
+    const timer = await status.json();
+    if (!timer?.running) return null;
+
+    const stopped = await fetch("/api/timer/stop", { method: "POST", credentials: "include" });
+    await handleUnauthorizedResponse(stopped);
+    if (stopped.status !== 201) return null;
+    const record = await stopped.json();
+    return typeof record?.recordId === "number" ? { kind: "study", id: record.recordId } : null;
+  } catch {
+    return null;
+  }
+}
+
+// 시연 중 만든 기록·목표만 삭제한다. 하나가 실패해도 나머지는 계속 지운다
 export async function cleanupDemoRecords(): Promise<{ deleted: number; failed: number }> {
-  const list = readCreated();
+  const timerRecord = await stopRunningTimer();
+  const list = timerRecord ? [...readCreated(), timerRecord] : readCreated();
   const results = await Promise.allSettled(
-    list.map(async ({ kind, id }) => {
-      const response = await fetch(`/api/records/${kind}/${id}`, {
+    list.map(async (item) => {
+      const { kind, id } = item;
+      const response = await fetch(deletePath(item), {
         method: "DELETE",
         credentials: "include",
       });

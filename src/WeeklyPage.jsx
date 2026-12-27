@@ -678,7 +678,7 @@ export default function WeeklyPage({ onNavigate }) {
 
         <div className="charts-grid-2">
           <SmoothAreaChart
-            title="학습 컨디션 차트"
+            title="학습 시간 차트"
             badge={`하루 평균 ${avgStudy}`}
             data={studyHours}
             labels={chartLabels}
@@ -688,7 +688,7 @@ export default function WeeklyPage({ onNavigate }) {
             unit="h"
           />
           <SmoothAreaChart
-            title="수면 컨디션 차트"
+            title="수면 시간 차트"
             badge={`평균 ${avgSleep}`}
             data={sleepHours}
             labels={chartLabels}

@@ -211,6 +211,7 @@ export default function LifePage({ onNavigate }) {
 
   // 카페인 기록 삭제 (서버 DELETE 요청)
   const handleDeleteIntake = async (dayKey, id) => {
+    if (!window.confirm("이 카페인 기록을 삭제할까요?")) return;
     try {
       await deleteCaffeineRecord(id);
       setWeeklyIntake((prev) => ({

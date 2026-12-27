@@ -173,6 +173,7 @@ export default function SleepPage({ onNavigate }) {
 
   // 서버에서 수면 기록 삭제 (DELETE)
   const handleDelete = async (id) => {
+    if (!window.confirm("이 수면 기록을 삭제할까요?")) return;
     try {
       await deleteSleepRecord(id);
       setRecords((prev) => prev.filter((item) => item.id !== id));

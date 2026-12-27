@@ -48,7 +48,25 @@ export default function ConditionPage({ onNavigate }) {
   const [dailyOneLiner, setDailyOneLiner] = useState("");
 
   // 우측: 수면 학습 목표 상태
-  const [fatigueScore, setFatigueScore] = useState(40);
+  // 피곤도는 서버에 저장하는 값이 없어서, 새로고침해도 유지되도록 오늘 날짜로 브라우저에 기억한다
+  const fatigueKey = `haruit_fatigue_${todayStr}`;
+  const [fatigueScore, setFatigueScore] = useState(() => {
+    try {
+      const raw = localStorage.getItem(fatigueKey);
+      const saved = raw === null ? NaN : Number(raw);
+      // 0(가장 피곤)도 유효한 값이라 '저장된 값이 있는지'로 판단한다
+      return Number.isFinite(saved) ? saved : 40;
+    } catch {
+      return 40;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(fatigueKey, String(fatigueScore));
+    } catch {
+      // 저장소를 못 쓰는 환경이면 기억하지 않는다
+    }
+  }, [fatigueKey, fatigueScore]);
   // 규칙 = 서버 목표(/targets). 오늘 체크 여부와 달성률을 함께 보여 준다
   const [rules, setRules] = useState([]); // { id, text, checked, rate, checkedDays, totalDays }
   const [rulesLoaded, setRulesLoaded] = useState(false);
@@ -242,18 +260,6 @@ export default function ConditionPage({ onNavigate }) {
     }
   };
 
-  const handleSaveRoutine = async (e) => {
-    e.preventDefault();
-    const checkedSummary = rules
-      .filter((r) => r.checked)
-      .map((r) => r.text)
-      .join(", ");
-    const memoToSave =
-      dailyOneLiner.trim() ||
-      (checkedSummary ? `지킨 목표: ${checkedSummary}` : "목표 체크 완료");
-
-    await persistCondition(memoToSave);
-  };
 
   const conditionLabel =
     conditionScore < 35 ? "나쁨" : conditionScore < 75 ? "보통" : "최상";
@@ -367,6 +373,11 @@ export default function ConditionPage({ onNavigate }) {
         }
         .rule-delete:hover { opacity: 1; background: rgba(15, 23, 42, 0.08); }
         .rule-empty { font-size: 13.5px; color: #64748b; line-height: 1.6; text-align: left; margin: 0; }
+        .autosave-hint {
+          margin: 0; padding: 13px 14px; border-radius: 12px; background: #f0fdf7; border: 1px solid #d1fae5;
+          font-size: 13.5px; font-weight: 700; color: #047857; text-align: center;
+        }
+        html[data-theme="dark"] .autosave-hint { background: rgba(78, 203, 150, 0.12); border-color: rgba(78, 203, 150, 0.3); color: #a7f3d0; }
         .rule-add-row { display: flex; gap: 8px; }
         .rule-add-btn {
           flex-shrink: 0; height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid #bbf7d0;
@@ -486,8 +497,8 @@ export default function ConditionPage({ onNavigate }) {
                 {isSaving
                   ? "저장 중..."
                   : todayRecordId
-                    ? "기록 수정하기"
-                    : "기록 저장하기"}
+                    ? "컨디션 수정하기"
+                    : "컨디션 저장하기"}
               </button>
               {todayRecordId && (
                 <button
@@ -503,7 +514,7 @@ export default function ConditionPage({ onNavigate }) {
           </form>
 
           {/* 우측: 수면 학습 목표 */}
-          <form className="board-card" onSubmit={handleSaveRoutine}>
+          <form className="board-card" onSubmit={(e) => e.preventDefault()}>
             <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
               <div className="board-header">
                 <h2 className="board-title">수면 학습 목표</h2>
@@ -604,9 +615,9 @@ export default function ConditionPage({ onNavigate }) {
               </div>
             </div>
 
-            <button type="submit" className="save-btn" disabled={isSaving}>
-              {isSaving ? "저장 중..." : "기록 저장하기"}
-            </button>
+            {/* 목표 체크·추가·삭제는 누르는 즉시 서버에 저장된다. 별도 저장 버튼을 두면
+                오늘 컨디션 메모를 덮어쓰게 되어 제거했다 */}
+            <p className="autosave-hint">✓ 목표 체크는 누르는 즉시 저장돼요</p>
           </form>
         </div>
       </div>

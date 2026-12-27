@@ -1,3 +1,4 @@
+import { rememberCreated } from "../demo/demoMode";
 import { handleUnauthorizedResponse } from "./authSession";
 
 const BASE_URL = "";
@@ -32,8 +33,8 @@ export function getTargets() {
 }
 
 // 목표 추가 (오늘부터 시작)
-export function createTarget(title) {
-  return request(
+export async function createTarget(title) {
+  const created = await request(
     "/targets",
     {
       method: "POST",
@@ -42,6 +43,9 @@ export function createTarget(title) {
     },
     "목표를 추가하지 못했어요.",
   );
+  // 시연 모드면 "시연 종료" 때 지울 수 있게 기억한다
+  rememberCreated("target", created?.targetId);
+  return created;
 }
 
 // 목표 삭제 (오늘 만든 목표는 삭제, 이전에 만든 목표는 오늘부로 종료)

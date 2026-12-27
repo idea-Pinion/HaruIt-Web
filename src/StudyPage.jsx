@@ -42,9 +42,19 @@ const SUBJECT_TAGS = [
   },
 ];
 
+// 메인 화면 집중 타이머로 저장된 기록 (선택지에는 없고 표시용)
+const TIMER_TAG = {
+  id: "timer",
+  label: "집중 타이머",
+  color: "#64748b",
+  bg: "#f1f5f9",
+  text: "#334155",
+};
+
 // 저장된 과목 문자열("자격증" 또는 "자격증 - 메모")에서 과목을 찾는다. 예전 이름(aliases)도 인정
 function findSubjectTag(subjectText) {
   const text = String(subjectText || "");
+  if (text === TIMER_TAG.label || text.startsWith(`${TIMER_TAG.label} - `)) return TIMER_TAG;
   return (
     SUBJECT_TAGS.find((t) =>
       [t.label, ...(t.aliases || []), t.id].some(
@@ -208,6 +218,7 @@ export default function StudyPage({ onNavigate }) {
 
   // 서버에서 공부 기록 삭제 (DELETE)
   const handleDelete = async (id) => {
+    if (!window.confirm("이 학습 기록을 삭제할까요?")) return;
     try {
       await deleteStudyRecord(id);
       setAllWeekRecords((prev) => prev.filter((item) => item.id !== id));
@@ -660,15 +671,23 @@ export default function StudyPage({ onNavigate }) {
         }
 
         @media (max-width: 1024px) {
+          /* minmax(0, …): 카드 안 내용 때문에 카드가 화면보다 넓어지지 않게 */
           .dashboard-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
           }
           .weekly-grid {
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
           .page-container {
             padding: 20px 16px 40px;
           }
+        }
+        @media (max-width: 640px) {
+          .tag-grid,
+          .time-grid-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .board-card { padding: 22px 18px; }
         }
       `}</style>
 
@@ -857,7 +876,7 @@ export default function StudyPage({ onNavigate }) {
                 <tbody>
                   {studyList.map((item) => {
                     const tagInfo =
-                      SUBJECT_TAGS.find((t) => t.id === item.subject) ||
+                      [...SUBJECT_TAGS, TIMER_TAG].find((t) => t.id === item.subject) ||
                       SUBJECT_TAGS[0];
                     return (
                       <tr key={item.id}>

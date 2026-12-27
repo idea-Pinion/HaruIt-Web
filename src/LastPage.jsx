@@ -376,13 +376,13 @@ export default function LastPage({ onNavigate }) {
         <div className="last-grid">
           <div className="left-charts-stack">
             <MiniAreaChart
-              title="학습 컨디션 차트"
+              title="학습 시간 차트"
               data={studySeries}
               fillId="lastStudyGrad"
               maxVal={9}
             />
             <MiniAreaChart
-              title="수면 컨디션 차트"
+              title="수면 시간 차트"
               data={sleepSeries}
               fillId="lastSleepGrad"
               maxVal={12}
