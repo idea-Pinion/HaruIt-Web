@@ -852,6 +852,11 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           cursor: not-allowed;
         }
 
+        /* 좌우 여백은 헤더(.gnb-bar)와 같은 지점(1024px)에서 16px로 줄여 로고·MY와 본문 끝을 맞춘다 */
+        @media (max-width: 1024px) {
+          .page-container { padding-left: 16px; padding-right: 16px; }
+        }
+
         @media (max-width: 900px) {
           .kpi-grid,
           .settings-grid {

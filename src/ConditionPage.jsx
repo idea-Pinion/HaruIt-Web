@@ -413,6 +413,11 @@ export default function ConditionPage({ onNavigate }) {
           font-size: 13.5px; font-weight: 600; z-index: 60; box-shadow: 0 8px 20px rgba(0,0,0,0.15);
         }
 
+        /* 좌우 여백은 헤더(.gnb-bar)와 같은 지점(1024px)에서 16px로 줄여 로고·MY와 본문 끝을 맞춘다 */
+        @media (max-width: 1024px) {
+          .page-container { padding-left: 16px; padding-right: 16px; }
+        }
+
         @media (max-width: 960px) {
           /* minmax(0, 1fr): 카드 안 긴 내용 때문에 카드가 화면보다 넓어지지 않게 */
           .condition-grid-2 { grid-template-columns: minmax(0, 1fr); }

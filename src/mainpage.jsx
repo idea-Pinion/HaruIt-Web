@@ -1174,6 +1174,10 @@ export default function MainPage({ onNavigate }) {
           .days-table {
             grid-template-rows: repeat(var(--rows, 5), 100px);
           }
+        }
+
+        /* 좌우 여백은 헤더(.gnb-bar)와 같은 지점(1024px)에서 16px로 줄인다 */
+        @media (max-width: 1024px) {
           .page-container {
             padding: 20px 16px 32px;
           }

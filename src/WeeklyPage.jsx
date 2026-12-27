@@ -547,6 +547,11 @@ export default function WeeklyPage({ onNavigate }) {
         .goal-suggest-btn.done:hover:not(:disabled) { background: #d1fae5; }
         .goal-suggest-error { width: 100%; font-size: 12.5px; color: #dc2626; text-align: left; }
 
+        /* 좌우 여백은 헤더(.gnb-bar)와 같은 지점(1024px)에서 16px로 줄여 로고·MY와 본문 끝을 맞춘다 */
+        @media (max-width: 1024px) {
+          .page-container { padding-left: 16px; padding-right: 16px; }
+        }
+
         @media (max-width: 960px) {
           .filter-toolbar, .charts-grid-2 { grid-template-columns: 1fr; }
           .page-container { padding: 20px 16px 40px; }

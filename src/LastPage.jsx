@@ -324,6 +324,11 @@ export default function LastPage({ onNavigate }) {
         .hl-tags { display: flex; gap: 6px; font-size: 12px; font-weight: 700; }
         .hl-note { font-size: 13.5px; color: #475569; line-height: 1.45; text-align: left; }
 
+        /* 좌우 여백은 헤더(.gnb-bar)와 같은 지점(1024px)에서 16px로 줄여 로고·MY와 본문 끝을 맞춘다 */
+        @media (max-width: 1024px) {
+          .page-container { padding-left: 16px; padding-right: 16px; }
+        }
+
         @media (max-width: 960px) {
           .last-grid { grid-template-columns: 1fr; }
           .page-container { padding: 20px 16px 40px; }
