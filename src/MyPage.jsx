@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import Header from "./Header";
+import { isDemoMode } from "./demo/demoMode";
 import {
   getMyProfile,
   updateMyProfile,
@@ -25,6 +26,8 @@ function readInitialTheme() {
 
 
 export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
+  // 부스 시연 계정은 다음 방문자도 써야 하므로 비밀번호 변경·탈퇴를 막는다
+  const demoLocked = isDemoMode();
   // 서버 값을 받기 전에는 비워 둔다 (예시 이름·통계를 실제 값처럼 보여 주지 않는다)
   const [userName, setUserName] = useState("");
   const [userEmail, setUserEmail] = useState("");
@@ -843,6 +846,12 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         }
 
 
+        .outline-btn:disabled,
+        .danger-ghost-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
         @media (max-width: 900px) {
           .kpi-grid,
           .settings-grid {
@@ -1097,6 +1106,8 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                 type="button"
                 className="outline-btn"
                 onClick={() => openPwModal("account")}
+                disabled={demoLocked}
+                title={demoLocked ? "시연 중에는 사용할 수 없어요" : undefined}
               >
                 비밀번호 변경
               </button>
@@ -1138,6 +1149,8 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                 type="button"
                 className="danger-ghost-btn"
                 onClick={() => setConfirmModal("withdraw")}
+                disabled={demoLocked}
+                title={demoLocked ? "시연 중에는 사용할 수 없어요" : undefined}
               >
                 회원 탈퇴
               </button>
