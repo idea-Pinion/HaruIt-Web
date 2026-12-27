@@ -430,11 +430,11 @@ export default function LifePage({ onNavigate }) {
 
         .web-select {
           width: 100%;
-          height: 44px;
+          height: 46px;
           padding: 0 12px;
-          border-radius: 10px;
+          border-radius: 12px;
           border: 1px solid #cbd5e1;
-          font-size: 13.5px;
+          font-size: 14px;
           font-weight: 600;
           color: #0f172a;
           background: #ffffff;
@@ -448,12 +448,12 @@ export default function LifePage({ onNavigate }) {
 
         .primary-action-btn {
           width: 100%;
-          height: 46px;
+          height: 48px;
           border: none;
           border-radius: 12px;
           background: #4ecb96;
           color: #ffffff;
-          font-size: 14.5px;
+          font-size: 15px;
           font-weight: 700;
           cursor: pointer;
           transition: background 0.15s;

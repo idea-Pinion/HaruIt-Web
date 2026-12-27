@@ -75,12 +75,12 @@ function MiniAreaChart({ title, data, fillId, maxVal = 12 }) {
   );
 
   return (
-    <div className="board-card" style={{ padding: "20px 24px" }}>
+    <div className="board-card">
       <div
         className="board-header"
         style={{ marginBottom: 14, paddingBottom: 12 }}
       >
-        <h3 className="board-title" style={{ fontSize: 16 }}>
+        <h3 className="board-title">
           {title}
         </h3>
         <span className="board-badge">주간 추이</span>

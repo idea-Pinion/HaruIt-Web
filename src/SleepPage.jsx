@@ -306,7 +306,7 @@ export default function SleepPage({ onNavigate }) {
           background: #ffffff;
           border: 1px solid #e2e8f0;
           border-radius: 20px;
-          padding: 26px 28px;
+          padding: 24px 26px;
           box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(15, 23, 42, 0.03);
           display: flex;
           flex-direction: column;
@@ -378,12 +378,12 @@ export default function SleepPage({ onNavigate }) {
 
         .time-input {
           width: 100%;
-          height: 48px;
+          height: 46px;
           padding: 0 16px;
           border-radius: 12px;
           border: 1px solid #cbd5e1;
           background: #ffffff;
-          font-size: 15px;
+          font-size: 14px;
           font-weight: 700;
           color: #0f172a;
         }
