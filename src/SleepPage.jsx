@@ -564,7 +564,7 @@ export default function SleepPage({ onNavigate }) {
           <div className="kpi-row">
             <div className="kpi-chip">
               <span>평균 수면</span>
-              <strong>{formatMinutes(avgMinutes)}</strong>
+              <strong>{records.length > 0 ? formatMinutes(avgMinutes) : "기록 없음"}</strong>
             </div>
           </div>
         </div>

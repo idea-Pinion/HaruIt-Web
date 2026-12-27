@@ -45,8 +45,9 @@ function getCurrentWeekStart() {
 }
 
 // 서버 summary.avgSleepMinutes는 "기록이 있는 날"의 평균이다 (7로 나누지 않는다)
+// 수면 기록이 하나도 없으면 0시간이 아니라 "기록 없음"으로 보여 준다 (0시간 잔 것처럼 보이지 않게)
 function formatSleepAvg(avgMinutes) {
-  if (!avgMinutes) return "0시간 0분";
+  if (!avgMinutes) return "기록 없음";
   const mins = Math.round(avgMinutes);
   return `${Math.floor(mins / 60)}시간 ${mins % 60}분`;
 }
@@ -279,7 +280,7 @@ export default function WeeklyPage({ onNavigate }) {
   const [studyHours, setStudyHours] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [sleepHours, setSleepHours] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [avgStudy, setAvgStudy] = useState("0.0시간");
-  const [avgSleep, setAvgSleep] = useState("0시간 0분");
+  const [avgSleep, setAvgSleep] = useState("-");
   const [aiTitle, setAiTitle] = useState("AI 분석 코멘트");
   // 방금 기록한 수면이 차트의 몇 번째 칸인지 (없으면 빈 배열)
   const [sleepHighlight, setSleepHighlight] = useState([]);
@@ -689,7 +690,7 @@ export default function WeeklyPage({ onNavigate }) {
           />
           <SmoothAreaChart
             title="수면 시간 차트"
-            badge={`평균 ${avgSleep}`}
+            badge={avgSleep === "기록 없음" ? avgSleep : `평균 ${avgSleep}`}
             data={sleepHours}
             labels={chartLabels}
             highlightIdx={sleepHighlight}
