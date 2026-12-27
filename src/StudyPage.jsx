@@ -5,6 +5,7 @@ import {
   createStudyRecord,
   deleteStudyRecord,
 } from "./api/study";
+import { demoDeleteBlockedMessage } from "./demo/demoMode";
 
 // 서버 과목 최대 길이. "과목 - 메모" 전체가 이 안에 들어가야 한다
 const SUBJECT_MAX_LENGTH = 30;
@@ -218,6 +219,12 @@ export default function StudyPage({ onNavigate }) {
 
   // 서버에서 공부 기록 삭제 (DELETE)
   const handleDelete = async (id) => {
+    // 시연 중 원래 기록이면 확인 창 없이 바로 안내한다
+    const blocked = demoDeleteBlockedMessage("study", id);
+    if (blocked) {
+      alert(blocked);
+      return;
+    }
     if (!window.confirm("이 학습 기록을 삭제할까요?")) return;
     try {
       await deleteStudyRecord(id);

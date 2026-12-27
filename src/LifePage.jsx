@@ -7,6 +7,7 @@ import {
   getCaffeineItems,
   getCaffeineForecast,
 } from "./api/caffeine";
+import { demoDeleteBlockedMessage } from "./demo/demoMode";
 
 // 청소년 하루 카페인 권고량 (서버 CaffeineLimit.TEEN_DAILY_LIMIT_MG와 같은 값). 서버 응답이 있으면 그 값을 쓴다
 const TEEN_DAILY_LIMIT_MG = 125;
@@ -211,6 +212,12 @@ export default function LifePage({ onNavigate }) {
 
   // 카페인 기록 삭제 (서버 DELETE 요청)
   const handleDeleteIntake = async (dayKey, id) => {
+    // 시연 중 원래 기록이면 확인 창 없이 바로 안내한다
+    const blocked = demoDeleteBlockedMessage("caffeine", id);
+    if (blocked) {
+      alert(blocked);
+      return;
+    }
     if (!window.confirm("이 카페인 기록을 삭제할까요?")) return;
     try {
       await deleteCaffeineRecord(id);

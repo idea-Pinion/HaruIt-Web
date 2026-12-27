@@ -15,7 +15,7 @@ import {
   getTargetAchievement,
 } from "./api/target";
 import { CheckIcon, XIcon } from "./icons";
-import { rememberLocalBefore } from "./demo/demoMode";
+import { demoDeleteBlockedMessage, rememberLocalBefore } from "./demo/demoMode";
 
 const MAX_TARGET_TITLE = 50;
 
@@ -195,6 +195,12 @@ export default function ConditionPage({ onNavigate }) {
     e.stopPropagation();
     const rule = rules.find((r) => r.id === id);
     // 삭제하면 오늘 체크가 사라지고 목표가 종료되므로 한 번 확인한다
+    // 시연 중 원래 기록이면 확인 창 없이 바로 안내한다
+    const blocked = demoDeleteBlockedMessage("target", id);
+    if (blocked) {
+      showToast(blocked);
+      return;
+    }
     if (!window.confirm(`'${rule?.text ?? "이 목표"}'를 삭제할까요?`)) return;
     try {
       await deleteTarget(id);

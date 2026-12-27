@@ -114,9 +114,16 @@ export function rememberCreated(kind: DemoRecordKind, id: unknown) {
   writeCreated([...readCreated(), { kind, id }]);
 }
 
-// 원래 있던 수면·학습·카페인 기록과 목표는 시연 중에 지우지 못하게 막는다 (지우면 되돌릴 값이 없음)
+// 원래 있던 수면·학습·카페인 기록과 목표는 시연 중에 지우지 못한다 (지우면 되돌릴 값이 없음).
+// 화면에서 삭제 확인 창을 띄우기 전에 불러, 지울 수 없으면 안내 문구를 받는다
+export function demoDeleteBlockedMessage(kind: DemoRecordKind, id: number): string | null {
+  return isDemoMode() && !isCreatedInDemo(kind, id) ? DEMO_SEED_DELETE_MESSAGE : null;
+}
+
+// API 직전 한 번 더 막는다 (화면에서 확인을 빠뜨려도 원래 기록이 지워지지 않게)
 export function assertDemoDeletable(kind: DemoRecordKind, id: number) {
-  if (isDemoMode() && !isCreatedInDemo(kind, id)) throw new Error(DEMO_SEED_DELETE_MESSAGE);
+  const blocked = demoDeleteBlockedMessage(kind, id);
+  if (blocked) throw new Error(blocked);
 }
 
 function mondayOf(dateStr: string) {
@@ -141,7 +148,8 @@ export async function rememberConditionBefore(recordId: number, recordDate: stri
   if (!response.ok) throw new Error("시연용 원래 기록을 확인하지 못했어요. 다시 시도해 주세요.");
   const list = await response.json();
   const original = Array.isArray(list) ? list.find((r) => r?.recordId === recordId) : null;
-  if (!original) return;
+  // 되돌릴 값을 못 찾았으면 바꾸지 않는다 (찾지 못한 채 바꾸면 시연 종료 후에도 남는다)
+  if (!original) throw new Error("시연용 원래 기록을 확인하지 못했어요. 새로고침 후 다시 시도해 주세요.");
   pushUndo({
     type: "condition",
     key,
@@ -201,7 +209,8 @@ async function sendJson(path: string, method: string, body?: unknown) {
   return response;
 }
 
-// 바꾸기 전 값으로 되돌린다. 목표 체크는 이미 그 상태면(404·409) 되돌린 것으로 본다
+// 바꾸기 전 값으로 되돌린다. 목표 체크·해제는 서버에서 이미 그 상태여도 204라 몇 번을 보내도 같고,
+// 404는 목표 자체가 없어진 경우라 되돌릴 것이 없으므로 되돌린 것으로 본다
 async function restoreEntry(entry: UndoEntry) {
   if (entry.type === "local") {
     if (entry.value === null) localStorage.removeItem(entry.storageKey);
@@ -219,7 +228,7 @@ async function restoreEntry(entry: UndoEntry) {
       `/api/targets/${entry.targetId}/checks/${encodeURIComponent(entry.date)}`,
       entry.checked ? "PUT" : "DELETE",
     );
-    if (response.status === 404 || response.status === 409) return;
+    if (response.status === 404) return;
   } else {
     response = await sendJson("/api/users/me", "PATCH", { nickname: entry.nickname });
   }
