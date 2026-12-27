@@ -10,6 +10,7 @@ import {
   deleteConditionRecord,
 } from "./api/condition";
 import { getTimer, startTimer, stopTimer } from "./api/timer";
+import { rememberLocalBefore } from "./demo/demoMode";
 import { PlusIcon, ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from "./icons";
 
 // 메인 집중 타이머로 측정한 시간은 이 과목명으로 학습 기록에 저장된다
@@ -75,6 +76,7 @@ function loadCheerMessages(userId) {
 }
 
 function saveCheerMessages(userId, list) {
+  rememberLocalBefore(CHEER_STORAGE_PREFIX + userId);
   localStorage.setItem(CHEER_STORAGE_PREFIX + userId, JSON.stringify(list));
 }
 
@@ -294,7 +296,7 @@ export default function MainPage({ onNavigate }) {
     try {
       if (!moodType && !trimmedMemo) {
         if (existingId != null) {
-          await deleteConditionRecord(existingId);
+          await deleteConditionRecord(existingId, recordDate);
         }
         setMoodData((prev) => {
           const copy = { ...prev };

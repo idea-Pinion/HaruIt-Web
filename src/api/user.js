@@ -1,4 +1,5 @@
 import { clearAuthSession, handleUnauthorizedResponse } from "./authSession";
+import { rememberProfileBefore } from "../demo/demoMode";
 
 const BASE_URL = "";
 
@@ -31,6 +32,8 @@ export async function getMyProfile() {
 }
 
 export async function updateMyProfile(payload = {}) {
+  // 시연 모드: 바꾸기 전 닉네임을 남겨 시연 종료 때 되돌린다
+  await rememberProfileBefore();
   const normalizedPayload = {
     ...payload,
     nickname: payload.nickname ?? payload.name,

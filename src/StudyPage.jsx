@@ -223,7 +223,7 @@ export default function StudyPage({ onNavigate }) {
       await deleteStudyRecord(id);
       setAllWeekRecords((prev) => prev.filter((item) => item.id !== id));
     } catch (err) {
-      alert("공부 기록 삭제에 실패했어요.");
+      alert(err?.message || "공부 기록 삭제에 실패했어요.");
       console.error("공부 삭제 에러:", err);
     }
   };

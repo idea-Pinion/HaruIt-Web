@@ -1,4 +1,8 @@
-import { rememberCreated } from "../demo/demoMode";
+import {
+  assertDemoDeletable,
+  rememberCreated,
+  rememberTargetCheckBefore,
+} from "../demo/demoMode";
 import { handleUnauthorizedResponse } from "./authSession";
 
 const BASE_URL = "";
@@ -49,12 +53,14 @@ export async function createTarget(title) {
 }
 
 // 목표 삭제 (오늘 만든 목표는 삭제, 이전에 만든 목표는 오늘부로 종료)
-export function deleteTarget(targetId) {
+export async function deleteTarget(targetId) {
+  assertDemoDeletable("target", targetId);
   return request(`/targets/${targetId}`, { method: "DELETE" }, "목표를 삭제하지 못했어요.");
 }
 
 // 날짜별 체크 / 체크 해제 (date: YYYY-MM-DD)
 export function checkTarget(targetId, date) {
+  rememberTargetCheckBefore(targetId, date, true);
   return request(
     `/targets/${targetId}/checks/${encodeURIComponent(date)}`,
     { method: "PUT" },
@@ -63,6 +69,7 @@ export function checkTarget(targetId, date) {
 }
 
 export function uncheckTarget(targetId, date) {
+  rememberTargetCheckBefore(targetId, date, false);
   return request(
     `/targets/${targetId}/checks/${encodeURIComponent(date)}`,
     { method: "DELETE" },

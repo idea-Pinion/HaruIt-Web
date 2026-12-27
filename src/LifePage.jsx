@@ -219,7 +219,7 @@ export default function LifePage({ onNavigate }) {
         [dayKey]: prev[dayKey].filter((item) => item.id !== id),
       }));
     } catch (err) {
-      alert("삭제에 실패했어요.");
+      alert(err?.message || "삭제에 실패했어요.");
       console.error("카페인 삭제 에러:", err);
     }
   };

@@ -178,7 +178,7 @@ export default function SleepPage({ onNavigate }) {
       await deleteSleepRecord(id);
       setRecords((prev) => prev.filter((item) => item.id !== id));
     } catch (err) {
-      alert("수면 기록 삭제에 실패했어요.");
+      alert(err?.message || "수면 기록 삭제에 실패했어요.");
       console.error("수면 삭제 에러:", err);
     }
   };

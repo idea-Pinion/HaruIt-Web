@@ -1,5 +1,5 @@
 import { handleUnauthorizedResponse } from "./authSession";
-import { rememberCreated } from "../demo/demoMode";
+import { assertDemoDeletable, rememberCreated } from "../demo/demoMode";
 
 const BASE_URL = "";
 
@@ -71,6 +71,7 @@ export function getRecentSleepDate() {
 }
 
 export async function deleteSleepRecord(recordId) {
+  assertDemoDeletable("sleep", recordId);
   const response = await fetch(`${BASE_URL}/api/records/sleep/${recordId}`, {
     method: "DELETE",
     credentials: "include",

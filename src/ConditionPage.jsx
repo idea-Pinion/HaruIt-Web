@@ -15,6 +15,7 @@ import {
   getTargetAchievement,
 } from "./api/target";
 import { CheckIcon, XIcon } from "./icons";
+import { rememberLocalBefore } from "./demo/demoMode";
 
 const MAX_TARGET_TITLE = 50;
 
@@ -63,6 +64,7 @@ export default function ConditionPage({ onNavigate }) {
   });
   useEffect(() => {
     try {
+      rememberLocalBefore(fatigueKey);
       localStorage.setItem(fatigueKey, String(fatigueScore));
     } catch {
       // 저장소를 못 쓰는 환경이면 기억하지 않는다
@@ -248,14 +250,14 @@ export default function ConditionPage({ onNavigate }) {
 
     setIsSaving(true);
     try {
-      await deleteConditionRecord(todayRecordId);
+      await deleteConditionRecord(todayRecordId, todayStr);
       setTodayRecordId(null);
       setDailyOneLiner("");
       setConditionScore(50);
       showToast("오늘 컨디션 기록이 삭제되었습니다.");
     } catch (err) {
       console.error("컨디션 삭제 에러:", err);
-      showToast("삭제에 실패했어요.");
+      showToast(err.message || "삭제에 실패했어요.");
     } finally {
       setIsSaving(false);
     }
