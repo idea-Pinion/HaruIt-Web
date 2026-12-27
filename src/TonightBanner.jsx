@@ -76,7 +76,7 @@ export default function TonightBanner({ onNavigate }) {
 
   const content = (
     <>
-      <span className="tb-icon"><MoonIcon size={14} /></span>
+      <span className="tb-icon"><MoonIcon size={14} fill="currentColor" /></span>
       <span>{status}</span>
       <span className="tb-divider" aria-hidden="true" />
       <span>
@@ -116,7 +116,8 @@ export default function TonightBanner({ onNavigate }) {
         }
         button.tonight-chip { cursor: pointer; font-family: inherit; }
         button.tonight-chip:hover { filter: brightness(0.98); }
-        .tb-icon { display: inline-flex; color: #059669; }
+        /* 달은 칩 상태(초록/노랑)와 상관없이 달빛 노란색 */
+        .tb-icon { display: inline-flex; color: #f59e0b; }
         .tb-divider {
           width: 1px;
           height: 12px;
@@ -148,6 +149,7 @@ export default function TonightBanner({ onNavigate }) {
         }
         html[data-theme="dark"] .tb-badge { background: #14532d; color: #bbf7d0; }
         html[data-theme="dark"] .is-warn .tb-badge { background: #422006; color: #fde68a; }
+        html[data-theme="dark"] .tb-icon { color: #fbbf24; }
       `}</style>
 
       {onNavigate ? (

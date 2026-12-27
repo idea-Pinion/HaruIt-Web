@@ -759,13 +759,14 @@ export default function MainPage({ onNavigate }) {
           overflow-wrap: anywhere;
         }
 
-        /* 칸 높이에 맞춰 메모 줄 수를 늘린다 (칸이 크면 긴 메모도 끝까지 보이게) */
-        .day-box { container-type: size; }
-        /* 기준은 칸 안쪽 높이(위아래 여백 제외) = 날짜 줄 21px + 메모 줄 수 × 15.6px */
-        @container (min-height: 68px) { .day-note { -webkit-line-clamp: 3; } }
-        @container (min-height: 84px) { .day-note { -webkit-line-clamp: 4; } }
-        @container (min-height: 100px) { .day-note { -webkit-line-clamp: 5; } }
-        @container (min-height: 116px) { .day-note { -webkit-line-clamp: 6; } }
+        /* 칸 높이에 맞춰 메모 줄 수를 늘린다 (칸이 크면 긴 메모도 끝까지 보이게).
+           메모는 길이와 상관없이 날짜 바로 아래에서 시작한다 */
+        .day-box { container-type: size; justify-content: flex-start; gap: 4px; }
+        /* 기준은 칸 안쪽 높이(위아래 여백 제외) = 날짜 줄 21px + 간격 4px + 메모 줄 수 × 15.6px */
+        @container (min-height: 72px) { .day-note { -webkit-line-clamp: 3; } }
+        @container (min-height: 88px) { .day-note { -webkit-line-clamp: 4; } }
+        @container (min-height: 104px) { .day-note { -webkit-line-clamp: 5; } }
+        @container (min-height: 120px) { .day-note { -webkit-line-clamp: 6; } }
 
         /* + 표시는 날짜 줄(기분 점 왼쪽)에 둔다. 아래 구석에 두면 메모 글자를 가렸다 */
         .quick-add-btn {
