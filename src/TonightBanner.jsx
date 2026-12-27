@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { getSleepPlan } from "./api/plan";
+import { MoonIcon } from "./icons";
 
 // 메인 화면 KPI 줄 맨 앞의 "오늘 밤" 칩.
 // 서버의 수면 계획(/plan/sleep)으로 카페인 마감까지 남은 시간과
@@ -75,7 +76,7 @@ export default function TonightBanner({ onNavigate }) {
 
   const content = (
     <>
-      <span className="tb-icon" aria-hidden="true">🌙</span>
+      <span className="tb-icon"><MoonIcon size={14} /></span>
       <span>{status}</span>
       <span className="tb-divider" aria-hidden="true" />
       <span>
@@ -115,7 +116,7 @@ export default function TonightBanner({ onNavigate }) {
         }
         button.tonight-chip { cursor: pointer; font-family: inherit; }
         button.tonight-chip:hover { filter: brightness(0.98); }
-        .tb-icon { font-size: 13px; }
+        .tb-icon { display: inline-flex; color: #059669; }
         .tb-divider {
           width: 1px;
           height: 12px;

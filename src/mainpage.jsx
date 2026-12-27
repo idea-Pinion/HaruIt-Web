@@ -10,7 +10,7 @@ import {
   deleteConditionRecord,
 } from "./api/condition";
 import { getTimer, startTimer, stopTimer } from "./api/timer";
-import { PlusIcon } from "./icons";
+import { PlusIcon, ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from "./icons";
 
 // 메인 집중 타이머로 측정한 시간은 이 과목명으로 학습 기록에 저장된다
 const TIMER_SUBJECT = "집중 타이머";
@@ -1317,8 +1317,9 @@ export default function MainPage({ onNavigate }) {
                     setCurrentMonth((prev) => (prev === 1 ? 12 : prev - 1))
                   }
                   title="이전 달"
+                  aria-label="이전 달"
                 >
-                  ‹
+                  <ChevronLeftIcon size={16} />
                 </button>
                 <button
                   type="button"
@@ -1328,7 +1329,9 @@ export default function MainPage({ onNavigate }) {
                   <span>
                     {todayYear}년 {currentMonth}월
                   </span>
-                  <span style={{ fontSize: 12, color: "#64748b" }}>▾</span>
+                  <span style={{ display: "inline-flex", color: "#64748b" }}>
+                    <ChevronDownIcon size={14} />
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1337,8 +1340,9 @@ export default function MainPage({ onNavigate }) {
                     setCurrentMonth((prev) => (prev === 12 ? 1 : prev + 1))
                   }
                   title="다음 달"
+                  aria-label="다음 달"
                 >
-                  ›
+                  <ChevronRightIcon size={16} />
                 </button>
 
                 {menuOpen && (
