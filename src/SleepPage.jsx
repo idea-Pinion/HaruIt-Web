@@ -5,6 +5,7 @@ import {
   createSleepRecord,
   deleteSleepRecord,
 } from "./api/sleep";
+import { demoDeleteBlockedMessage } from "./demo/demoMode";
 
 // 이번 주 월요일(YYYY-MM-DD) 계산
 function getWeekStartDate() {
@@ -173,12 +174,18 @@ export default function SleepPage({ onNavigate }) {
 
   // 서버에서 수면 기록 삭제 (DELETE)
   const handleDelete = async (id) => {
+    // 시연 중 원래 기록이면 확인 창 없이 바로 안내한다
+    const blocked = demoDeleteBlockedMessage("sleep", id);
+    if (blocked) {
+      alert(blocked);
+      return;
+    }
     if (!window.confirm("이 수면 기록을 삭제할까요?")) return;
     try {
       await deleteSleepRecord(id);
       setRecords((prev) => prev.filter((item) => item.id !== id));
     } catch (err) {
-      alert("수면 기록 삭제에 실패했어요.");
+      alert(err?.message || "수면 기록 삭제에 실패했어요.");
       console.error("수면 삭제 에러:", err);
     }
   };

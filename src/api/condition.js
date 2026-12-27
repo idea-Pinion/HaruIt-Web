@@ -1,5 +1,9 @@
 import { handleUnauthorizedResponse } from "./authSession";
-import { rememberCreated } from "../demo/demoMode";
+import {
+  markConditionDeleted,
+  rememberConditionBefore,
+  rememberCreated,
+} from "../demo/demoMode";
 
 const BASE_URL = "";
 
@@ -36,7 +40,9 @@ export async function createConditionRecord({ recordDate, score, memo }) {
   return created;
 }
 
-export async function deleteConditionRecord(recordId) {
+// recordDate: 시연 모드에서 지우기 전 값을 남겨 시연 종료 때 되살리는 데 쓴다
+export async function deleteConditionRecord(recordId, recordDate) {
+  if (recordDate) await rememberConditionBefore(recordId, recordDate);
   const response = await fetch(
     `${BASE_URL}/api/records/condition/${recordId}`,
     {
@@ -50,6 +56,7 @@ export async function deleteConditionRecord(recordId) {
     throw new Error("컨디션 기록 삭제에 실패했어요.");
   }
 
+  markConditionDeleted(recordId);
   return true;
 }
 
@@ -57,6 +64,8 @@ export async function updateConditionRecord(
   recordId,
   { recordDate, score, memo },
 ) {
+  // 시연 모드: 원래 기록이면 바꾸기 전 값을 남겨 시연 종료 때 되돌린다
+  await rememberConditionBefore(recordId, recordDate);
   const response = await fetch(
     `${BASE_URL}/api/records/condition/${recordId}`,
     {

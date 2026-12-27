@@ -15,6 +15,7 @@ import {
   getTargetAchievement,
 } from "./api/target";
 import { CheckIcon, XIcon } from "./icons";
+import { demoDeleteBlockedMessage, rememberLocalBefore } from "./demo/demoMode";
 
 const MAX_TARGET_TITLE = 50;
 
@@ -63,6 +64,7 @@ export default function ConditionPage({ onNavigate }) {
   });
   useEffect(() => {
     try {
+      rememberLocalBefore(fatigueKey);
       localStorage.setItem(fatigueKey, String(fatigueScore));
     } catch {
       // 저장소를 못 쓰는 환경이면 기억하지 않는다
@@ -193,6 +195,12 @@ export default function ConditionPage({ onNavigate }) {
     e.stopPropagation();
     const rule = rules.find((r) => r.id === id);
     // 삭제하면 오늘 체크가 사라지고 목표가 종료되므로 한 번 확인한다
+    // 시연 중 원래 기록이면 확인 창 없이 바로 안내한다
+    const blocked = demoDeleteBlockedMessage("target", id);
+    if (blocked) {
+      showToast(blocked);
+      return;
+    }
     if (!window.confirm(`'${rule?.text ?? "이 목표"}'를 삭제할까요?`)) return;
     try {
       await deleteTarget(id);
@@ -248,14 +256,14 @@ export default function ConditionPage({ onNavigate }) {
 
     setIsSaving(true);
     try {
-      await deleteConditionRecord(todayRecordId);
+      await deleteConditionRecord(todayRecordId, todayStr);
       setTodayRecordId(null);
       setDailyOneLiner("");
       setConditionScore(50);
       showToast("오늘 컨디션 기록이 삭제되었습니다.");
     } catch (err) {
       console.error("컨디션 삭제 에러:", err);
-      showToast("삭제에 실패했어요.");
+      showToast(err.message || "삭제에 실패했어요.");
     } finally {
       setIsSaving(false);
     }
