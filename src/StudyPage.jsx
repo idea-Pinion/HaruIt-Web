@@ -218,6 +218,7 @@ export default function StudyPage({ onNavigate }) {
 
   // 서버에서 공부 기록 삭제 (DELETE)
   const handleDelete = async (id) => {
+    if (!window.confirm("이 학습 기록을 삭제할까요?")) return;
     try {
       await deleteStudyRecord(id);
       setAllWeekRecords((prev) => prev.filter((item) => item.id !== id));
