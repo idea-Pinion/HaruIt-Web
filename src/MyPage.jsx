@@ -340,11 +340,12 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           color: #f1f5f9;
         }
 
+        /* 다른 페이지(.page-container: 최대 1320px, 좌우 32px)와 폭·시작 위치를 맞춘다 */
         .page-container {
           width: 100%;
-          max-width: none;
-          margin: 0;
-          padding: 34px 128px 56px;
+          max-width: 1320px;
+          margin: 0 auto;
+          padding: 28px 32px 52px;
           display: flex;
           flex-direction: column;
           gap: 22px;
@@ -903,11 +904,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
         }
 
-        @media (max-width: 1440px) {
-          .page-container {
-            padding: 28px 56px 48px;
-          }
-        }
 
         @media (max-width: 900px) {
           .kpi-grid,
@@ -919,7 +915,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
             align-items: flex-start;
           }
           .page-container {
-            padding: 22px 20px 44px;
+            padding: 20px 16px 40px;
           }
         }
       `}</style>

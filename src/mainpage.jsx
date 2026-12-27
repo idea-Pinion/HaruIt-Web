@@ -491,11 +491,12 @@ export default function MainPage({ onNavigate }) {
           border-left: none;
         }
 
+        /* 다른 페이지(.page-container: 최대 1320px, 좌우 32px)와 폭·시작 위치를 맞춘다 */
         .page-container {
           width: 100%;
-          max-width: none;
-          margin: 0;
-          padding: 34px 128px 44px;
+          max-width: 1320px;
+          margin: 0 auto;
+          padding: 28px 32px 44px;
           border-left: none;
         }
 
@@ -516,16 +517,16 @@ export default function MainPage({ onNavigate }) {
         }
 
         .page-title {
-          font-size: 23px;
+          font-size: 24px;
           font-weight: 800;
           color: #0f172a;
-          letter-spacing: -0.45px;
+          letter-spacing: -0.5px;
           line-height: 1.3;
           margin: 0;
         }
 
         .page-subtitle {
-          font-size: 13px;
+          font-size: 14px;
           color: #64748b;
           margin-top: 6px;
           line-height: 1.4;
@@ -1151,11 +1152,6 @@ export default function MainPage({ onNavigate }) {
           border-color: #1e293b;
         }
 
-        @media (max-width: 1440px) {
-          .page-container {
-            padding: 28px 56px 38px;
-          }
-        }
 
         @media (max-width: 1180px) {
           .content-grid {
@@ -1166,7 +1162,7 @@ export default function MainPage({ onNavigate }) {
             grid-template-rows: repeat(var(--rows, 5), 82px);
           }
           .page-container {
-            padding: 22px 20px 32px;
+            padding: 20px 16px 32px;
           }
         }
 
