@@ -289,7 +289,7 @@ export default function ConditionPage({ onNavigate }) {
         }
 
         .board-card {
-          background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 28px 30px;
+          background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 24px 26px;
           box-shadow: 0 1px 3px rgba(0,0,0,0.03), 0 8px 24px rgba(15,23,42,0.03);
           display: flex; flex-direction: column; justify-content: space-between; gap: 22px;
         }
@@ -298,7 +298,7 @@ export default function ConditionPage({ onNavigate }) {
           display: flex; align-items: center; justify-content: space-between;
           padding-bottom: 14px; border-bottom: 1px solid #f1f5f9;
         }
-        .board-title { font-size: 19px; font-weight: 800; color: #0f172a; text-align: left; }
+        .board-title { font-size: 17px; font-weight: 800; color: #0f172a; text-align: left; }
         .board-badge { font-size: 12.5px; font-weight: 700; color: #059669; background: #ecfdf5; padding: 4px 11px; border-radius: 99px; }
 
         .section-block { display: flex; flex-direction: column; gap: 10px; text-align: left; }

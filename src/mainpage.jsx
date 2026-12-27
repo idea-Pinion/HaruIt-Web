@@ -542,12 +542,12 @@ export default function MainPage({ onNavigate }) {
         .kpi-chip {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          padding: 6px 12px;
-          border-radius: 10px;
+          padding: 8px 14px;
+          border-radius: 12px;
           display: flex;
           align-items: center;
           gap: 7px;
-          font-size: 12px;
+          font-size: 13px;
           color: #475569;
         }
 
@@ -567,14 +567,14 @@ export default function MainPage({ onNavigate }) {
           max-width: none;
           display: grid;
           grid-template-columns: minmax(0, 1fr) 356px;
-          gap: 22px;
+          gap: 24px;
           align-items: stretch;
         }
 
         .calendar-box {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 16px;
+          border-radius: 20px;
           box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 20px rgba(15, 23, 42, 0.03);
           overflow: hidden;
           min-width: 0;
@@ -806,7 +806,7 @@ export default function MainPage({ onNavigate }) {
         .widget-card {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 16px;
+          border-radius: 20px;
           padding: 16px 18px;
           box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 20px rgba(15, 23, 42, 0.03);
           display: flex;

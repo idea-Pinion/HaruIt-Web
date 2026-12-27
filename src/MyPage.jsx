@@ -348,13 +348,13 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
           padding: 28px 32px 52px;
           display: flex;
           flex-direction: column;
-          gap: 22px;
+          gap: 24px;
         }
 
         .web-card {
           background: #ffffff;
           border: 1px solid #e2e8f0;
-          border-radius: 16px;
+          border-radius: 20px;
           box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 8px 20px rgba(15, 23, 42, 0.03);
           transition: background-color 0.2s, border-color 0.2s;
         }
@@ -502,7 +502,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         .kpi-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 20px;
+          gap: 24px;
         }
 
         .kpi-card {
@@ -601,7 +601,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         .settings-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 20px;
+          gap: 24px;
           align-items: start;
         }
 
@@ -623,7 +623,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         }
 
         .panel-title {
-          font-size: 16px;
+          font-size: 17px;
           font-weight: 800;
           color: #0f172a;
         }
