@@ -7,6 +7,7 @@ import {
 } from "./api/report";
 import { getRecentSleepDate } from "./api/sleep";
 import { createTarget, getTargets } from "./api/target";
+import { CheckIcon, PlusIcon } from "./icons";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -537,6 +538,7 @@ export default function WeeklyPage({ onNavigate }) {
         .goal-suggest-btn {
           height: 36px; padding: 0 14px; border-radius: 99px; border: none;
           background: #4ecb96; color: #ffffff; font-size: 13px; font-weight: 800; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 5px;
         }
         .goal-suggest-btn:hover:not(:disabled) { background: #3ab984; }
         .goal-suggest-btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -733,7 +735,8 @@ export default function WeeklyPage({ onNavigate }) {
                   className="goal-suggest-btn done"
                   onClick={() => onNavigate && onNavigate("condition")}
                 >
-                  ✓ 목표에 추가됨 · 목표에서 체크하기
+                  <CheckIcon size={14} strokeWidth={2.8} />
+                  목표에 추가됨 · 목표에서 체크하기
                 </button>
               ) : (
                 <button
@@ -742,7 +745,14 @@ export default function WeeklyPage({ onNavigate }) {
                   onClick={handleAddSuggestedGoal}
                   disabled={isAddingGoal}
                 >
-                  {isAddingGoal ? "추가 중..." : "+ 이번 주 목표로 추가"}
+                  {isAddingGoal ? (
+                    "추가 중..."
+                  ) : (
+                    <>
+                      <PlusIcon size={14} strokeWidth={2.8} />
+                      이번 주 목표로 추가
+                    </>
+                  )}
                 </button>
               )}
               {goalError && <span className="goal-suggest-error">{goalError}</span>}

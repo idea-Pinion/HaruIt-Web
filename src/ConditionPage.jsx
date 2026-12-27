@@ -14,6 +14,7 @@ import {
   uncheckTarget,
   getTargetAchievement,
 } from "./api/target";
+import { CheckIcon, XIcon } from "./icons";
 
 const MAX_TARGET_TITLE = 50;
 
@@ -364,18 +365,21 @@ export default function ConditionPage({ onNavigate }) {
           box-shadow: 0 4px 12px rgba(78, 203, 150, 0.25);
         }
         .rule-pill-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .rule-check { display: inline-flex; flex-shrink: 0; margin-right: -4px; }
         .rule-text { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .rule-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
         .rule-rate { font-size: 12px; font-weight: 800; opacity: 0.85; }
         .rule-delete {
           width: 24px; height: 24px; border-radius: 7px; border: none; background: transparent;
-          color: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0.55;
+          color: inherit; cursor: pointer; opacity: 0.55;
+          display: inline-flex; align-items: center; justify-content: center; padding: 0;
         }
         .rule-delete:hover { opacity: 1; background: rgba(15, 23, 42, 0.08); }
         .rule-empty { font-size: 13.5px; color: #64748b; line-height: 1.6; text-align: left; margin: 0; }
         .autosave-hint {
           margin: 0; padding: 13px 14px; border-radius: 12px; background: #f0fdf7; border: 1px solid #d1fae5;
           font-size: 13.5px; font-weight: 700; color: #047857; text-align: center;
+          display: flex; align-items: center; justify-content: center; gap: 6px;
         }
         html[data-theme="dark"] .autosave-hint { background: rgba(78, 203, 150, 0.12); border-color: rgba(78, 203, 150, 0.3); color: #a7f3d0; }
         .rule-add-row { display: flex; gap: 8px; }
@@ -568,10 +572,12 @@ export default function ConditionPage({ onNavigate }) {
                         }
                       }}
                     >
-                      <span className="rule-text">
-                        {r.checked ? "✓ " : ""}
-                        {r.text}
-                      </span>
+                      {r.checked && (
+                        <span className="rule-check">
+                          <CheckIcon size={15} strokeWidth={2.8} />
+                        </span>
+                      )}
+                      <span className="rule-text">{r.text}</span>
                       <span className="rule-meta">
                         {typeof r.rate === "number" && (
                           <span className="rule-rate">달성률 {Math.round(r.rate)}%</span>
@@ -582,7 +588,7 @@ export default function ConditionPage({ onNavigate }) {
                           aria-label={`${r.text} 삭제`}
                           onClick={(e) => handleDeleteRule(e, r.id)}
                         >
-                          ×
+                          <XIcon size={14} strokeWidth={2.4} />
                         </button>
                       </span>
                     </div>
@@ -617,7 +623,10 @@ export default function ConditionPage({ onNavigate }) {
 
             {/* 목표 체크·추가·삭제는 누르는 즉시 서버에 저장된다. 별도 저장 버튼을 두면
                 오늘 컨디션 메모를 덮어쓰게 되어 제거했다 */}
-            <p className="autosave-hint">✓ 목표 체크는 누르는 즉시 저장돼요</p>
+            <p className="autosave-hint">
+              <CheckIcon size={13} strokeWidth={2.8} />
+              목표 체크는 누르는 즉시 저장돼요
+            </p>
           </form>
         </div>
       </div>
