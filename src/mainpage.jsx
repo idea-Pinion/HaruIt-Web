@@ -1166,6 +1166,32 @@ export default function MainPage({ onNavigate }) {
           }
         }
 
+        /* 휴대폰: 달력 칸을 거의 정사각형으로 줄여 한 달이 한눈에 들어오게 한다.
+           칸에는 날짜와 기분 점만 두고, 메모·빈 점·+ 표시는 숨긴다 (칸을 누르면 편집 창이 열림) */
+        @media (max-width: 640px) {
+          .cal-toolbar { padding: 10px 12px; }
+          .week-th { padding: 7px 0; font-size: 11.5px; }
+          .days-table {
+            grid-template-rows: repeat(var(--rows, 5), 50px);
+          }
+          .day-box {
+            padding: 6px 2px;
+            justify-content: flex-start;
+            align-items: center;
+          }
+          .day-head {
+            flex-direction: column;
+            justify-content: flex-start;
+            gap: 5px;
+          }
+          .day-digit { font-size: 13px; }
+          .day-box.selected-box .day-digit { width: 22px; height: 22px; font-size: 12px; }
+          .mood-dot-filled { width: 7px; height: 7px; }
+          .empty-ring,
+          .day-note,
+          .quick-add-btn { display: none; }
+        }
+
         /* 데스크톱: 배너·달력·집중 타이머·AI 응원함이 스크롤 없이 한 화면에 들어오게 한다.
            페이지를 화면 높이에 고정하고, 남는 높이를 달력 줄(1fr)과 응원함이 나눠 갖는다. */
         @media (min-width: 1181px) {
