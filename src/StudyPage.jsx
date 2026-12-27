@@ -671,15 +671,23 @@ export default function StudyPage({ onNavigate }) {
         }
 
         @media (max-width: 1024px) {
+          /* minmax(0, …): 카드 안 내용 때문에 카드가 화면보다 넓어지지 않게 */
           .dashboard-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
           }
           .weekly-grid {
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
           .page-container {
             padding: 20px 16px 40px;
           }
+        }
+        @media (max-width: 640px) {
+          .tag-grid,
+          .time-grid-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .board-card { padding: 22px 18px; }
         }
       `}</style>
 
