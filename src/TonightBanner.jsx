@@ -91,12 +91,14 @@ export default function TonightBanner({ onNavigate }) {
         .tonight-chip {
           display: inline-flex;
           align-items: center;
-          gap: 7px;
-          padding: 6px 8px 6px 12px;
-          border-radius: 10px;
+          gap: 8px;
+          /* 옆 KPI 칩(.kpi-chip)과 크기를 맞춘다: 높이는 줄 높이에 맞춰 늘린다 */
+          align-self: stretch;
+          padding: 8px 10px 8px 14px;
+          border-radius: 12px;
           border: 1px solid #bbf7d0;
           background: #f0fdf4;
-          font-size: 12px;
+          font-size: 13px;
           line-height: 1.4;
           color: #166534;
           white-space: nowrap;
@@ -113,17 +115,17 @@ export default function TonightBanner({ onNavigate }) {
         }
         button.tonight-chip { cursor: pointer; font-family: inherit; }
         button.tonight-chip:hover { filter: brightness(0.98); }
-        .tb-icon { font-size: 12px; }
+        .tb-icon { font-size: 13px; }
         .tb-divider {
           width: 1px;
-          height: 11px;
+          height: 12px;
           background: currentColor;
           opacity: 0.25;
         }
         .tb-badge {
-          font-size: 11px;
+          font-size: 12px;
           font-weight: 700;
-          padding: 1px 7px;
+          padding: 2px 8px;
           border-radius: 6px;
           background: #dcfce7;
           color: #15803d;
