@@ -450,7 +450,7 @@ export default function WeeklyPage({ onNavigate }) {
         html, body, #root { width: 100%; min-height: 100vh; background-color: #f8faf9; color: #0f172a; -webkit-font-smoothing: antialiased; }
         .app-root { width: 100%; min-height: 100vh; display: flex; flex-direction: column; }
 
-        .page-container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
+        .page-container { width: 100%; max-width: 1480px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
         .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; text-align: left; }
         .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; margin: 0; }
         .page-subtitle { font-size: 14px; color: #64748b; margin-top: 6px; text-align: left; }
@@ -546,6 +546,11 @@ export default function WeeklyPage({ onNavigate }) {
         .goal-suggest-btn.done:hover:not(:disabled) { background: #ecfdf5; color: #047857; border: 1px solid #bbf7d0; }
         .goal-suggest-btn.done:hover:not(:disabled) { background: #d1fae5; }
         .goal-suggest-error { width: 100%; font-size: 12.5px; color: #dc2626; text-align: left; }
+
+        /* 좌우 여백은 헤더(.gnb-bar)와 같은 지점(1024px)에서 16px로 줄여 로고·MY와 본문 끝을 맞춘다 */
+        @media (max-width: 1024px) {
+          .page-container { padding-left: 16px; padding-right: 16px; }
+        }
 
         @media (max-width: 960px) {
           .filter-toolbar, .charts-grid-2 { grid-template-columns: 1fr; }

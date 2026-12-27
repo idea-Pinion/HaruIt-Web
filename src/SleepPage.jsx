@@ -232,7 +232,7 @@ export default function SleepPage({ onNavigate }) {
 
         .page-container {
           width: 100%;
-          max-width: 1320px;
+          max-width: 1480px;
           margin: 0 auto;
           padding: 28px 32px 52px;
           flex: 1;
