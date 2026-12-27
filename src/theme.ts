@@ -4,7 +4,13 @@ export type ThemeMode = "light" | "dark";
 export const THEME_STORAGE_KEY = "haruit_theme";
 export const THEME_CHANGE_EVENT = "haruit:theme-change";
 
+// 다크 모드는 메인·마이페이지·로그인에만 스타일이 있고 수면·학습·음료·리포트·과거 기록 페이지에는 없다.
+// 페이지마다 테마가 바뀌어 보이지 않게, 모든 페이지에 다크 스타일을 넣기 전까지 라이트 모드로 고정하고 전환 버튼을 숨긴다
+export const DARK_MODE_ENABLED = false;
+
 export function getSavedTheme(): ThemeMode {
+  if (!DARK_MODE_ENABLED) return "light";
+
   try {
     if (typeof window !== "undefined" && window.localStorage) {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY)?.trim();

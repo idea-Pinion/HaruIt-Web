@@ -8,7 +8,7 @@ import {
   changeMyPassword,
 } from "./api/user";
 import { getLifetimeReport } from "./api/report";
-import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, setGlobalTheme } from "./theme";
+import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, DARK_MODE_ENABLED, setGlobalTheme } from "./theme";
 
 // 예전 "기록 초기화"가 남긴 화면 숨김 표시. 이제 쓰지 않으므로 남아 있으면 지운다
 const LEGACY_RECORDS_RESET_KEY = "haruit_records_reset_at";
@@ -1060,40 +1060,46 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         <section className="settings-grid">
           <div className="web-card settings-panel">
             <div className="panel-header">
-              <h2 className="panel-title">화면 및 계정 설정</h2>
+              <h2 className="panel-title">
+                {DARK_MODE_ENABLED ? "화면 및 계정 설정" : "계정 설정"}
+              </h2>
               <p className="panel-desc">
-                테마 모드와 계정 비밀번호를 관리합니다.
+                {DARK_MODE_ENABLED
+                  ? "테마 모드와 계정 비밀번호를 관리합니다."
+                  : "계정 비밀번호를 관리합니다."}
               </p>
             </div>
 
-            <div className="setting-row">
-              <div>
-                <div className="setting-info-title">화면 테마</div>
-                <div className="setting-info-sub">
-                  라이트 모드와 다크 모드를 전환합니다.
+            {DARK_MODE_ENABLED && (
+              <div className="setting-row">
+                <div>
+                  <div className="setting-info-title">화면 테마</div>
+                  <div className="setting-info-sub">
+                    라이트 모드와 다크 모드를 전환합니다.
+                  </div>
+                </div>
+                <div className="segmented-control">
+                  <button
+                    type="button"
+                    className={`segment-btn ${
+                      themeMode === "light" ? "active" : ""
+                    }`}
+                    onClick={() => handleSelectTheme("light")}
+                  >
+                    라이트 모드
+                  </button>
+                  <button
+                    type="button"
+                    className={`segment-btn ${
+                      themeMode === "dark" ? "active" : ""
+                    }`}
+                    onClick={() => handleSelectTheme("dark")}
+                  >
+                    다크 모드
+                  </button>
                 </div>
               </div>
-              <div className="segmented-control">
-                <button
-                  type="button"
-                  className={`segment-btn ${
-                    themeMode === "light" ? "active" : ""
-                  }`}
-                  onClick={() => handleSelectTheme("light")}
-                >
-                  라이트 모드
-                </button>
-                <button
-                  type="button"
-                  className={`segment-btn ${
-                    themeMode === "dark" ? "active" : ""
-                  }`}
-                  onClick={() => handleSelectTheme("dark")}
-                >
-                  다크 모드
-                </button>
-              </div>
-            </div>
+            )}
 
             <div className="setting-row">
               <div>

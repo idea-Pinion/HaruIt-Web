@@ -1127,6 +1127,19 @@ export default function MainPage({ onNavigate }) {
         html[data-theme="dark"] .day-box.blank {
           background: #0b1120;
         }
+        html[data-theme="dark"] .week-th { border-right-color: #1e293b; color: #94a3b8; }
+        html[data-theme="dark"] .week-th.sun { color: #fb7185; }
+        html[data-theme="dark"] .week-th.sat { color: #60a5fa; }
+        html[data-theme="dark"] .day-digit { color: #e2e8f0; }
+        html[data-theme="dark"] .day-box.sun-col .day-digit { color: #fb7185; }
+        html[data-theme="dark"] .day-box.sat-col .day-digit { color: #60a5fa; }
+        html[data-theme="dark"] .day-box.clickable:hover { background: #172340; }
+        html[data-theme="dark"] .day-box.selected-box { background: #0f2a24 !important; }
+        html[data-theme="dark"] .day-box.selected-box .day-digit { color: #052e1f; }
+        html[data-theme="dark"] .empty-ring { border-color: #475569; }
+        html[data-theme="dark"] .cal-toolbar { border-bottom-color: #1e293b; }
+        html[data-theme="dark"] .live-badge,
+        html[data-theme="dark"] .ai-badge { background: rgba(78, 203, 150, 0.14); color: #6ee7b7; }
         html[data-theme="dark"] .page-title,
         html[data-theme="dark"] .widget-title,
         html[data-theme="dark"] .modal-title,
@@ -1159,7 +1172,7 @@ export default function MainPage({ onNavigate }) {
             align-items: start;
           }
           .days-table {
-            grid-template-rows: repeat(var(--rows, 5), 82px);
+            grid-template-rows: repeat(var(--rows, 5), 100px);
           }
           .page-container {
             padding: 20px 16px 32px;
