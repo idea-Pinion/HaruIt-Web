@@ -9,13 +9,12 @@ async function parseResponse(response, fallbackMessage) {
     let detail = "";
     try {
       const data = await response.json();
-      detail = data?.message || data?.title || "";
+      // 서버 에러 응답(ProblemDetail)은 사용자용 문구를 detail에 담는다
+      detail = data?.detail || data?.message || "";
     } catch {
       // 본문이 JSON이 아닐 수 있음
     }
-    throw new Error(
-      detail ? `${fallbackMessage} (${detail})` : fallbackMessage,
-    );
+    throw new Error(detail || fallbackMessage);
   }
 
   if (response.status === 204) return null;

@@ -9,8 +9,8 @@ import {
 import { getLifetimeReport } from "./api/report";
 import { THEME_STORAGE_KEY, THEME_CHANGE_EVENT, setGlobalTheme } from "./theme";
 
-const RECORDS_RESET_KEY = "haruit_records_reset_at";
-const TIMER_STORAGE_KEY = "haruit_main_timer_v1";
+// 예전 "기록 초기화"가 남긴 화면 숨김 표시. 이제 쓰지 않으므로 남아 있으면 지운다
+const LEGACY_RECORDS_RESET_KEY = "haruit_records_reset_at";
 
 function readInitialTheme() {
   try {
@@ -23,29 +23,17 @@ function readInitialTheme() {
   return attr === "dark" ? "dark" : "light";
 }
 
-function hasRecordsReset() {
-  try {
-    return Boolean(localStorage.getItem(RECORDS_RESET_KEY));
-  } catch {
-    return false;
-  }
-}
 
 export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
-  const [userName, setUserName] = useState("1100 홍길동");
-  const [schoolName, setSchoolName] =
-    useState("광주 소프트웨어 마이스터고등학교");
-  const [userEmail, setUserEmail] = useState("honggildong@gsm.hs.kr");
+  // 서버 값을 받기 전에는 비워 둔다 (예시 이름·통계를 실제 값처럼 보여 주지 않는다)
+  const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [draftName, setDraftName] = useState(userName);
-  const [draftSchool, setDraftSchool] = useState(schoolName);
+  const [draftName, setDraftName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [stats, setStats] = useState(() =>
-    hasRecordsReset()
-      ? { studyHours: 0, sleepHours: 0, caffeineCount: 0 }
-      : { studyHours: 28, sleepHours: 6, caffeineCount: 8 },
-  );
+  // 누적 통계 (/report/lifetime). 기록이 없으면 0, 평균 수면은 기록이 없으면 null
+  const [stats, setStats] = useState({ studyHours: 0, sleepHours: null, caffeineMg: 0 });
 
   const [themeMode, setThemeMode] = useState(() => theme || readInitialTheme());
   const [confirmModal, setConfirmModal] = useState(null);
@@ -94,16 +82,11 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
       try {
         const me = await getMyProfile();
         if (!cancelled && me) {
-          const nextName = me.name || me.userName || me.nickname;
-          const nextSchool = me.school || me.schoolName;
+          const nextName = me.nickname || me.name;
           const nextEmail = me.email;
           if (nextName) {
             setUserName(nextName);
             setDraftName(nextName);
-          }
-          if (nextSchool) {
-            setSchoolName(nextSchool);
-            setDraftSchool(nextSchool);
           }
           if (nextEmail) {
             setUserEmail(nextEmail);
@@ -113,38 +96,25 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
         console.error("내 정보 조회 에러:", err);
       }
 
-      if (hasRecordsReset()) return;
+      try {
+        localStorage.removeItem(LEGACY_RECORDS_RESET_KEY);
+      } catch {
+        // 스토리지 접근 불가 시 무시
+      }
 
       try {
         const report = await getLifetimeReport();
         if (!cancelled && report) {
-          const studyMins = Number(
-            report.totalStudyMinutes ?? report.studyMinutes ?? 0,
-          );
-          const avgSleepMins = Number(
-            report.avgSleepMinutes ?? report.sleepMinutes ?? 0,
-          );
-          const caffeineTotal = Number(
-            report.totalCaffeineCount ??
-              report.caffeineCount ??
-              report.caffeineIntakeCount ??
-              0,
-          );
-
-          setStats((prev) => ({
-            studyHours:
-              studyMins > 0
-                ? Math.round((studyMins / 60) * 10) / 10
-                : prev.studyHours,
+          const studyMins = Number(report.totalStudyMinutes) || 0;
+          const avgSleepMins = Number(report.avgSleepMinutes);
+          setStats({
+            studyHours: Math.round((studyMins / 60) * 10) / 10,
             sleepHours:
-              avgSleepMins > 0
+              Number.isFinite(avgSleepMins) && avgSleepMins > 0
                 ? Math.round((avgSleepMins / 60) * 10) / 10
-                : prev.sleepHours,
-            caffeineCount:
-              Number.isFinite(caffeineTotal) && caffeineTotal > 0
-                ? caffeineTotal
-                : prev.caffeineCount,
-          }));
+                : null,
+            caffeineMg: Number(report.totalCaffeineMg) || 0,
+          });
         }
       } catch (err) {
         console.error("누적 리포트 조회 에러:", err);
@@ -160,23 +130,14 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     const trimmedName = draftName.trim();
-    const trimmedSchool = draftSchool.trim();
-    if (!trimmedName && !trimmedSchool) return;
+    if (!trimmedName) return;
 
     setIsSubmitting(true);
     try {
-      const nextName = trimmedName || userName;
-      const nextSchool = trimmedSchool || schoolName;
-      const updated = await updateMyProfile({
-        name: nextName,
-        school: nextSchool,
-      });
-      const savedName = updated?.nickname || updated?.name || nextName;
-      const savedSchool = updated?.school || nextSchool;
+      const updated = await updateMyProfile({ nickname: trimmedName });
+      const savedName = updated?.nickname || trimmedName;
       setUserName(savedName);
-      setSchoolName(savedSchool);
       setDraftName(savedName);
-      setDraftSchool(savedSchool);
       setIsEditingProfile(false);
       showToast("프로필 정보가 저장되었습니다.");
     } catch (err) {
@@ -205,12 +166,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
     }
     if (newPw !== confirmPw) {
       setPwError("새 비밀번호와 확인 비밀번호가 일치하지 않습니다.");
-      return;
-    }
-
-    if (passwordModal === "screenLock") {
-      setPasswordModal(null);
-      showToast("화면 잠금 비밀번호가 설정되었습니다.");
       return;
     }
 
@@ -263,18 +218,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
       return;
     }
 
-    if (confirmModal === "reset") {
-      setStats({ studyHours: 0, sleepHours: 0, caffeineCount: 0 });
-      try {
-        localStorage.setItem(RECORDS_RESET_KEY, String(Date.now()));
-        sessionStorage.removeItem(TIMER_STORAGE_KEY);
-      } catch {
-        // 스토리지 접근 불가 시 무시
-      }
-      window.dispatchEvent(new CustomEvent("haruit:records-reset"));
-      setConfirmModal(null);
-      showToast("기록과 캘린더 통계가 초기화되었습니다.");
-    }
   };
 
   const isDark = themeMode === "dark";
@@ -289,11 +232,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
       title: "로그아웃 하시겠습니까?",
       desc: "언제든 다시 이 계정으로 로그인 할 수 있습니다.",
       confirmLabel: "로그아웃",
-    },
-    reset: {
-      title: "기록 초기화를 하시겠습니까?",
-      desc: "한 번 초기화한 데이터는 복구가 불가능합니다.",
-      confirmLabel: "초기화 실행",
     },
   };
 
@@ -950,16 +888,9 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   className="web-input"
-                  placeholder="학번 및 이름"
+                  placeholder="닉네임 (2~20자)"
+                  maxLength={20}
                   style={{ width: 180, fontWeight: 700 }}
-                />
-                <input
-                  type="text"
-                  value={draftSchool}
-                  onChange={(e) => setDraftSchool(e.target.value)}
-                  className="web-input"
-                  placeholder="소속 학교"
-                  style={{ width: 250 }}
                 />
                 <button
                   type="submit"
@@ -980,8 +911,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
             ) : (
               <div className="profile-meta">
                 <div className="profile-name-line">
-                  <span className="profile-name">{userName}</span>
-                  <span className="school-badge">{schoolName}</span>
+                  <span className="profile-name">{userName || "불러오는 중..."}</span>
                 </div>
                 <span className="profile-email">{userEmail}</span>
               </div>
@@ -994,7 +924,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
               className="outline-btn"
               onClick={() => {
                 setDraftName(userName);
-                setDraftSchool(schoolName);
                 setIsEditingProfile(true);
               }}
             >
@@ -1048,7 +977,7 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
                 }}
               />
             </div>
-            <span className="kpi-footnote">월간 권장 목표 40시간 기준</span>
+            <span className="kpi-footnote">지금까지 기록한 공부 시간 합계 (막대: 40시간 기준)</span>
           </div>
 
           <div className="web-card kpi-card">
@@ -1070,23 +999,23 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
               </span>
             </div>
             <div className="kpi-number-row">
-              <span className="kpi-number">{stats.sleepHours}</span>
+              <span className="kpi-number">{stats.sleepHours ?? "-"}</span>
               <span className="kpi-unit">시간 (h)</span>
             </div>
             <div className="kpi-progress-track">
               <div
                 className="kpi-progress-fill"
                 style={{
-                  width: `${Math.min(100, (stats.sleepHours / 8) * 100)}%`,
+                  width: `${Math.min(100, ((stats.sleepHours ?? 0) / 8) * 100)}%`,
                 }}
               />
             </div>
-            <span className="kpi-footnote">적정 수면 권장 7~8시간 기준</span>
+            <span className="kpi-footnote">기록한 날 평균 · 적정 수면 권장 7~8시간</span>
           </div>
 
           <div className="web-card kpi-card">
             <div className="kpi-top">
-              <span className="kpi-label">카페인 마신 횟수</span>
+              <span className="kpi-label">누적 카페인 섭취량</span>
               <span className="kpi-icon-box">
                 <svg
                   width="18"
@@ -1104,27 +1033,27 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
               </span>
             </div>
             <div className="kpi-number-row">
-              <span className="kpi-number">{stats.caffeineCount}</span>
-              <span className="kpi-unit">잔 (cn.)</span>
+              <span className="kpi-number">{stats.caffeineMg.toLocaleString()}</span>
+              <span className="kpi-unit">mg</span>
             </div>
             <div className="kpi-progress-track">
               <div
                 className="kpi-progress-fill"
                 style={{
-                  width: `${Math.min(100, (stats.caffeineCount / 15) * 100)}%`,
+                  width: `${Math.min(100, (stats.caffeineMg / 3000) * 100)}%`,
                 }}
               />
             </div>
-            <span className="kpi-footnote">최근 30일 누적 섭취 기록</span>
+            <span className="kpi-footnote">지금까지 기록한 카페인 합계</span>
           </div>
         </section>
 
         <section className="settings-grid">
           <div className="web-card settings-panel">
             <div className="panel-header">
-              <h2 className="panel-title">화면 및 보안 설정</h2>
+              <h2 className="panel-title">화면 및 계정 설정</h2>
               <p className="panel-desc">
-                테마 모드와 잠금·계정 비밀번호를 관리합니다.
+                테마 모드와 계정 비밀번호를 관리합니다.
               </p>
             </div>
 
@@ -1159,22 +1088,6 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
 
             <div className="setting-row">
               <div>
-                <div className="setting-info-title">화면 잠금 비밀번호</div>
-                <div className="setting-info-sub">
-                  앱 진입 시 사용할 잠금 비밀번호를 설정합니다.
-                </div>
-              </div>
-              <button
-                type="button"
-                className="outline-btn"
-                onClick={() => openPwModal("screenLock")}
-              >
-                비밀번호 설정
-              </button>
-            </div>
-
-            <div className="setting-row">
-              <div>
                 <div className="setting-info-title">계정 비밀번호 변경</div>
                 <div className="setting-info-sub">
                   현재 비밀번호를 확인한 뒤 새 비밀번호로 변경합니다.
@@ -1194,24 +1107,8 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
             <div className="panel-header">
               <h2 className="panel-title">데이터 및 계정 관리</h2>
               <p className="panel-desc">
-                기록 초기화, 로그아웃 및 회원 탈퇴를 진행합니다.
+                로그아웃 및 회원 탈퇴를 진행합니다.
               </p>
-            </div>
-
-            <div className="setting-row">
-              <div>
-                <div className="setting-info-title">기록 초기화</div>
-                <div className="setting-info-sub">
-                  누적 통계와 타이머·캘린더 로컬 상태를 초기화합니다.
-                </div>
-              </div>
-              <button
-                type="button"
-                className="danger-ghost-btn"
-                onClick={() => setConfirmModal("reset")}
-              >
-                초기화
-              </button>
             </div>
 
             <div className="setting-row">
@@ -1257,14 +1154,10 @@ export default function MyPage({ onNavigate, onLogout, theme, onThemeChange }) {
             onSubmit={handlePasswordSubmit}
           >
             <h3 className="modal-title">
-              {passwordModal === "screenLock"
-                ? "화면 잠금 비밀번호 설정"
-                : "계정 비밀번호 변경"}
+              계정 비밀번호 변경
             </h3>
             <p className="modal-desc">
-              {passwordModal === "screenLock"
-                ? "현재 비밀번호와 새 잠금 비밀번호를 입력해 주세요."
-                : "현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요."}
+              현재 비밀번호를 확인한 뒤 새 비밀번호를 입력해 주세요.
             </p>
 
             <div className="pw-field-group">
