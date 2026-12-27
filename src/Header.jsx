@@ -314,6 +314,20 @@ export default function Header({ activeNav = "record", onNavigate }) {
             padding: 0 16px;
           }
         }
+
+        /* 휴대폰: 로고와 메뉴 글자가 세로로 쪼개지지 않게 한 줄로 유지하고 간격을 줄인다 */
+        .gnb-logo-group { flex-shrink: 0; }
+        .gnb-logo-text,
+        .gnb-nav-btn { white-space: nowrap; }
+        @media (max-width: 640px) {
+          .gnb-logo-group { gap: 8px; }
+          .gnb-logo-text { font-size: 19px; }
+          .gnb-nav-links { gap: 0; }
+          .gnb-nav-btn { padding: 0 10px; font-size: 14px; }
+        }
+        @media (max-width: 360px) {
+          .gnb-logo-text { display: none; }
+        }
       `}</style>
 
       <div className="gnb-inner">
