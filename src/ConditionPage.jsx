@@ -367,6 +367,11 @@ export default function ConditionPage({ onNavigate }) {
         .rule-pill-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .rule-check { display: inline-flex; flex-shrink: 0; margin-right: -4px; }
         .rule-text { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* 휴대폰: 긴 목표가 ...으로 잘리지 않게 줄바꿈해서 다 보여 준다 */
+        @media (max-width: 640px) {
+          .rule-pill-btn { height: auto; min-height: 46px; padding: 10px 12px 10px 14px; }
+          .rule-text { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
+        }
         .rule-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
         .rule-rate { font-size: 12px; font-weight: 800; opacity: 0.85; }
         .rule-delete {
