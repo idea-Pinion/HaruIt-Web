@@ -394,8 +394,12 @@ export default function ConditionPage({ onNavigate }) {
         }
 
         @media (max-width: 960px) {
-          .condition-grid-2 { grid-template-columns: 1fr; }
+          /* minmax(0, 1fr): 카드 안 긴 내용 때문에 카드가 화면보다 넓어지지 않게 */
+          .condition-grid-2 { grid-template-columns: minmax(0, 1fr); }
           .page-container { padding: 20px 16px 40px; }
+        }
+        @media (max-width: 640px) {
+          .board-card { padding: 22px 18px; }
         }
       `}</style>
 
