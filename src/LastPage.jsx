@@ -163,7 +163,7 @@ export default function LastPage({ onNavigate }) {
   const [studySeries, setStudySeries] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [sleepSeries, setSleepSeries] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [totalStudyText, setTotalStudyText] = useState("0시간 0분");
-  const [avgSleepText, setAvgSleepText] = useState("0시간 0분");
+  const [avgSleepText, setAvgSleepText] = useState("-");
   const [recordDaysCount, setRecordDaysCount] = useState(0);
   const [targetRate, setTargetRate] = useState(0);
   const [weeklyHighlights, setWeeklyHighlights] = useState([]);
@@ -181,6 +181,7 @@ export default function LastPage({ onNavigate }) {
 
         let sumStudyMins = 0;
         let sumSleepMins = 0;
+        let sleepDays = 0;
         let recordedCount = 0;
         const highlights = [];
 
@@ -197,6 +198,7 @@ export default function LastPage({ onNavigate }) {
 
           sumStudyMins += st;
           sumSleepMins += sl;
+          if (sl > 0) sleepDays += 1;
 
           const hasRecord = st > 0 || sl > 0 || caf > 0 || cond != null;
           if (hasRecord) {
@@ -226,9 +228,15 @@ export default function LastPage({ onNavigate }) {
         setTotalStudyText(
           formatMinutesToHM(res?.summary?.studyMinutes || sumStudyMins),
         );
-        setAvgSleepText(
-          formatMinutesToHM((res?.summary?.sleepMinutes || sumSleepMins) / 7),
-        );
+        // 평균 수면은 주간 리포트와 같이 "수면 기록이 있는 날"의 평균이다 (7로 나누지 않는다)
+        const serverAvgSleep = res?.summary?.avgSleepMinutes;
+        const avgSleep =
+          typeof serverAvgSleep === "number"
+            ? serverAvgSleep
+            : sleepDays > 0
+              ? sumSleepMins / sleepDays
+              : null;
+        setAvgSleepText(avgSleep ? formatMinutesToHM(avgSleep) : "기록 없음");
         setRecordDaysCount(recordedCount);
 
         const checked = res?.summary?.checkedTargets || 0;
