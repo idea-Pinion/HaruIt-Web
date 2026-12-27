@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Header from "./Header";
 import TonightBanner from "./TonightBanner";
 import { getHomeMessage, getDailySummary } from "./api/home";
@@ -9,10 +9,10 @@ import {
   updateConditionRecord,
   deleteConditionRecord,
 } from "./api/condition";
+import { getTimer, startTimer, stopTimer } from "./api/timer";
 
-const TIMER_STORAGE_KEY = "haruit_main_timer_v1";
-const RECORDS_RESET_KEY = "haruit_records_reset_at";
-const RECORDS_RESET_EVENT = "haruit:records-reset";
+// 메인 집중 타이머로 측정한 시간은 이 과목명으로 학습 기록에 저장된다
+const TIMER_SUBJECT = "집중 타이머";
 const CHEER_STORAGE_PREFIX = "haruit_cheer_messages_";
 
 function formatLocalDate(dateObj) {
@@ -47,34 +47,6 @@ function moodToApiScore(mood) {
   return 3;
 }
 
-function loadSavedTimer() {
-  try {
-    const raw = sessionStorage.getItem(TIMER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const baseSeconds = Number(parsed?.totalSeconds) || 0;
-    const wasRunning = Boolean(parsed?.isRunning);
-    const savedAt = Number(parsed?.savedAt) || Date.now();
-    const elapsed = wasRunning
-      ? Math.max(0, Math.floor((Date.now() - savedAt) / 1000))
-      : 0;
-    return {
-      totalSeconds: baseSeconds + elapsed,
-      isRunning: wasRunning,
-      hasStarted: Boolean(parsed?.hasStarted ?? wasRunning),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function hasRecordsReset() {
-  try {
-    return Boolean(localStorage.getItem(RECORDS_RESET_KEY));
-  } catch {
-    return false;
-  }
-}
 
 // 같은 브라우저를 쓰는 다른 계정과 섞이지 않도록 응원은 계정 id별로 저장한다
 async function fetchCheerUserId() {
@@ -116,19 +88,18 @@ export default function MainPage({ onNavigate }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeDay, setActiveDay] = useState(todayDate);
 
-  const initialTimerRef = useRef(loadSavedTimer());
-  const [totalSeconds, setTotalSeconds] = useState(
-    initialTimerRef.current ? initialTimerRef.current.totalSeconds : 0,
-  );
-  const [isRunning, setIsRunning] = useState(
-    initialTimerRef.current ? initialTimerRef.current.isRunning : false,
-  );
-  // 이번 접속에서 시작 버튼을 누른 적이 있는지. 누르기 전에는 오늘 누적 학습 시간을 보여 주는 상태다
-  const [hasStarted, setHasStarted] = useState(
-    initialTimerRef.current
-      ? Boolean(initialTimerRef.current.hasStarted ?? initialTimerRef.current.isRunning)
-      : false,
-  );
+  // 집중 타이머는 서버 타이머(/timer)와 연동한다.
+  // 시계 = 오늘 저장된 학습 시간(baseSeconds) + 진행 중인 측정 시간. 정지하면 학습 기록으로 저장된다
+  const [baseSeconds, setBaseSeconds] = useState(0);
+  const [timerStartedAt, setTimerStartedAt] = useState(null); // 측정 시작 시각(ms), 멈춰 있으면 null
+  const [timerTick, setTimerTick] = useState(() => Date.now());
+  const [isTimerBusy, setIsTimerBusy] = useState(false);
+  const [timerNotice, setTimerNotice] = useState("");
+  const isRunning = timerStartedAt != null;
+  const runningSeconds = isRunning
+    ? Math.max(0, Math.floor((timerTick - timerStartedAt) / 1000))
+    : 0;
+  const totalSeconds = baseSeconds + runningSeconds;
 
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [cheerModalOpen, setCheerModalOpen] = useState(false);
@@ -152,54 +123,30 @@ export default function MainPage({ onNavigate }) {
   const [recordIdMap, setRecordIdMap] = useState({});
   const [isSavingMood, setIsSavingMood] = useState(false);
 
-  const clearLocalRecordsState = useCallback(() => {
-    setMoodData({});
-    setRecordIdMap({});
-    setMemoInput("");
-    setRecordModalOpen(false);
-    setIsRunning(false);
-    setHasStarted(false);
-    setTotalSeconds(0);
-    initialTimerRef.current = null;
+  // 측정 중에는 1초마다 시계를 갱신한다
+  useEffect(() => {
+    if (!isRunning) return;
+    setTimerTick(Date.now());
+    const timer = setInterval(() => setTimerTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isRunning]);
+
+  // 서버 타이머 상태로 맞춘다 (새로고침·다른 탭·다른 기기에서 시작한 측정도 이어서 보여 준다).
+  // 브라우저 시계가 어긋나도 맞도록 서버가 계산한 경과 시간으로 시작 시각을 되짚는다
+  const syncTimer = useCallback(async () => {
     try {
-      sessionStorage.removeItem(TIMER_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
+      const res = await getTimer();
+      setTimerStartedAt(
+        res?.running ? Date.now() - (Number(res.elapsedSeconds) || 0) * 1000 : null,
+      );
+    } catch (err) {
+      console.error("타이머 상태 조회 에러:", err);
     }
   }, []);
 
   useEffect(() => {
-    const onRecordsReset = () => {
-      clearLocalRecordsState();
-    };
-    window.addEventListener(RECORDS_RESET_EVENT, onRecordsReset);
-    return () =>
-      window.removeEventListener(RECORDS_RESET_EVENT, onRecordsReset);
-  }, [clearLocalRecordsState]);
-
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(
-        TIMER_STORAGE_KEY,
-        JSON.stringify({
-          totalSeconds,
-          isRunning,
-          hasStarted,
-          savedAt: Date.now(),
-        }),
-      );
-    } catch {
-      // ignore storage errors
-    }
-  }, [totalSeconds, isRunning, hasStarted]);
-
-  useEffect(() => {
-    if (!isRunning) return;
-    const timer = setInterval(() => {
-      setTotalSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isRunning]);
+    syncTimer();
+  }, [syncTimer]);
 
   useEffect(() => {
     let cancelled = false;
@@ -217,14 +164,12 @@ export default function MainPage({ onNavigate }) {
         console.error("홈 메시지 조회 에러:", err);
       }
 
-      if (hasRecordsReset()) return;
-
       try {
         const dailyRes = await getDailySummary(todayStr);
-        if (!cancelled && dailyRes?.summary && !initialTimerRef.current) {
+        if (!cancelled && dailyRes?.summary) {
           const studyMinutes = Number(dailyRes.summary.studyMinutes);
           if (Number.isFinite(studyMinutes) && studyMinutes > 0) {
-            setTotalSeconds(Math.round(studyMinutes * 60));
+            setBaseSeconds(Math.round(studyMinutes * 60));
           }
         }
       } catch (err) {
@@ -255,12 +200,6 @@ export default function MainPage({ onNavigate }) {
   }, []);
 
   const loadMonthConditions = useCallback(async (year, month) => {
-    if (hasRecordsReset()) {
-      setMoodData({});
-      setRecordIdMap({});
-      return;
-    }
-
     const firstOfMonth = new Date(year, month - 1, 1);
     const lastOfMonth = new Date(year, month, 0);
     const weekStarts = [];
@@ -376,12 +315,6 @@ export default function MainPage({ onNavigate }) {
           }
         }
 
-        try {
-          localStorage.removeItem(RECORDS_RESET_KEY);
-        } catch {
-          // ignore storage errors
-        }
-
         setMoodData((prev) => ({
           ...prev,
           [key]: { mood: moodType || "normal", memo: trimmedMemo },
@@ -395,15 +328,34 @@ export default function MainPage({ onNavigate }) {
     }
   };
 
-  const handleResetTimer = () => {
-    setIsRunning(false);
-    setHasStarted(false);
-    setTotalSeconds(0);
-    initialTimerRef.current = null;
+  const handleToggleTimer = async () => {
+    if (isTimerBusy) return;
+    setIsTimerBusy(true);
+    setTimerNotice("");
     try {
-      sessionStorage.removeItem(TIMER_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
+      if (!isRunning) {
+        const res = await startTimer(TIMER_SUBJECT);
+        setTimerStartedAt(Date.now() - (Number(res?.elapsedSeconds) || 0) * 1000);
+      } else {
+        const created = await stopTimer();
+        setTimerStartedAt(null);
+        if (created) {
+          setBaseSeconds((prev) => prev + created.minutes * 60);
+          setTimerNotice(`${created.minutes}분을 학습 기록에 저장했어요`);
+        } else {
+          setTimerNotice("1분 미만은 기록되지 않아요");
+        }
+      }
+    } catch (err) {
+      // 다른 탭·기기에서 이미 시작(TM001)하거나 정지(TM002)한 경우 서버 상태로 맞춘다
+      if (err?.code === "TM001" || err?.code === "TM002") {
+        await syncTimer();
+        setTimerNotice("다른 화면의 타이머 상태로 맞췄어요");
+      } else {
+        setTimerNotice(err?.message || "타이머 요청에 실패했어요");
+      }
+    } finally {
+      setIsTimerBusy(false);
     }
   };
 
@@ -955,7 +907,7 @@ export default function MainPage({ onNavigate }) {
 
         .timer-controls {
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: 1fr;
           gap: 8px;
           margin-top: 12px;
           width: 100%;
@@ -970,6 +922,19 @@ export default function MainPage({ onNavigate }) {
           font-weight: 700;
           color: #334155;
           cursor: pointer;
+        }
+        .timer-btn.is-idle { background: #4ecb96; border-color: #4ecb96; color: #ffffff; }
+        .timer-btn.is-idle:hover:not(:disabled) { background: #3ab984; }
+        .timer-btn.is-running { background: #ffffff; border-color: #fca5a5; color: #dc2626; }
+        .timer-btn.is-running:hover:not(:disabled) { background: #fef2f2; }
+        .timer-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .timer-notice {
+          min-height: 16px;
+          margin: 6px 0 0;
+          font-size: 11.5px;
+          font-weight: 600;
+          color: #047857;
+          text-align: center;
         }
 
         .ai-message-bubble {
@@ -1157,6 +1122,9 @@ export default function MainPage({ onNavigate }) {
           border-color: #334155;
           color: #e2e8f0;
         }
+        html[data-theme="dark"] .timer-btn.is-idle { background: #4ecb96; border-color: #4ecb96; color: #052e1f; }
+        html[data-theme="dark"] .timer-btn.is-running { background: #0f172a; border-color: #7f1d1d; color: #fca5a5; }
+        html[data-theme="dark"] .timer-notice { color: #a7f3d0; }
         html[data-theme="dark"] .clock-stage {
           background: linear-gradient(180deg, #064e3b 0%, #0f172a 100%);
           border-color: #1e293b;
@@ -1464,13 +1432,7 @@ export default function MainPage({ onNavigate }) {
               <div className="widget-header">
                 <h2 className="widget-title">오늘의 집중 시간</h2>
                 <span className="live-badge">
-                  {isRunning
-                    ? "측정 중"
-                    : hasStarted
-                      ? "일시정지"
-                      : totalSeconds > 0
-                        ? "오늘 누적"
-                        : "대기 중"}
+                  {isRunning ? "측정 중" : totalSeconds > 0 ? "오늘 누적" : "대기 중"}
                 </span>
               </div>
 
@@ -1533,22 +1495,22 @@ export default function MainPage({ onNavigate }) {
                 <div className="timer-controls">
                   <button
                     type="button"
-                    className="timer-btn"
-                    onClick={() => {
-                      setHasStarted(true);
-                      setIsRunning((prev) => !prev);
-                    }}
+                    className={`timer-btn ${isRunning ? "is-running" : "is-idle"}`}
+                    onClick={handleToggleTimer}
+                    disabled={isTimerBusy}
                   >
-                    {isRunning ? "일시정지" : "시작"}
-                  </button>
-                  <button
-                    type="button"
-                    className="timer-btn"
-                    onClick={handleResetTimer}
-                  >
-                    초기화
+                    {isTimerBusy
+                      ? isRunning
+                        ? "저장 중..."
+                        : "시작 중..."
+                      : isRunning
+                        ? "정지하고 학습 기록에 저장"
+                        : "집중 시작"}
                   </button>
                 </div>
+                <p className="timer-notice" aria-live="polite">
+                  {timerNotice || (isRunning ? "정지하면 측정한 시간이 학습 기록에 저장돼요" : "")}
+                </p>
               </div>
             </section>
 

@@ -42,9 +42,19 @@ const SUBJECT_TAGS = [
   },
 ];
 
+// 메인 화면 집중 타이머로 저장된 기록 (선택지에는 없고 표시용)
+const TIMER_TAG = {
+  id: "timer",
+  label: "집중 타이머",
+  color: "#64748b",
+  bg: "#f1f5f9",
+  text: "#334155",
+};
+
 // 저장된 과목 문자열("자격증" 또는 "자격증 - 메모")에서 과목을 찾는다. 예전 이름(aliases)도 인정
 function findSubjectTag(subjectText) {
   const text = String(subjectText || "");
+  if (text === TIMER_TAG.label || text.startsWith(`${TIMER_TAG.label} - `)) return TIMER_TAG;
   return (
     SUBJECT_TAGS.find((t) =>
       [t.label, ...(t.aliases || []), t.id].some(
@@ -857,7 +867,7 @@ export default function StudyPage({ onNavigate }) {
                 <tbody>
                   {studyList.map((item) => {
                     const tagInfo =
-                      SUBJECT_TAGS.find((t) => t.id === item.subject) ||
+                      [...SUBJECT_TAGS, TIMER_TAG].find((t) => t.id === item.subject) ||
                       SUBJECT_TAGS[0];
                     return (
                       <tr key={item.id}>
