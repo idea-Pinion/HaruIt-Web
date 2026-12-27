@@ -277,7 +277,7 @@ export default function ConditionPage({ onNavigate }) {
         html, body, #root { width: 100%; min-height: 100vh; background-color: #f8faf9; color: #0f172a; -webkit-font-smoothing: antialiased; }
         .app-root { width: 100%; min-height: 100vh; display: flex; flex-direction: column; }
 
-        .page-container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
+        .page-container { width: 100%; max-width: 1480px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
         .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; text-align: left; }
         .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; line-height: 1.35; text-align: left; margin: 0; }
         .page-subtitle { font-size: 14px; color: #64748b; margin-top: 6px; text-align: left; }

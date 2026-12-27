@@ -463,10 +463,10 @@ export default function MainPage({ onNavigate }) {
           border-left: none;
         }
 
-        /* 다른 페이지(.page-container: 최대 1320px, 좌우 32px)와 폭·시작 위치를 맞춘다 */
+        /* 다른 페이지(.page-container: 최대 1480px, 좌우 32px)와 폭·시작 위치를 맞춘다 */
         .page-container {
           width: 100%;
-          max-width: 1320px;
+          max-width: 1480px;
           margin: 0 auto;
           padding: 28px 32px 44px;
           border-left: none;
