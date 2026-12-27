@@ -78,6 +78,15 @@ function saveCheerMessages(userId, list) {
   localStorage.setItem(CHEER_STORAGE_PREFIX + userId, JSON.stringify(list));
 }
 
+// 집중 타이머 아래 안내용: 3660초 → "1시간 1분", 1800초 → "30분"
+function formatStudyTotal(seconds) {
+  const totalMinutes = Math.round(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes}분`;
+  return minutes === 0 ? `${hours}시간` : `${hours}시간 ${minutes}분`;
+}
+
 export default function MainPage({ onNavigate }) {
   const now = new Date();
   const todayYear = now.getFullYear();
@@ -1528,7 +1537,12 @@ export default function MainPage({ onNavigate }) {
                   </button>
                 </div>
                 <p className="timer-notice" aria-live="polite">
-                  {timerNotice || (isRunning ? "정지하면 측정한 시간이 학습 기록에 저장돼요" : "")}
+                  {timerNotice ||
+                    (isRunning
+                      ? "정지하면 측정한 시간이 학습 기록에 저장돼요"
+                      : baseSeconds > 0
+                        ? `오늘 학습 기록 ${formatStudyTotal(baseSeconds)}이 합쳐진 시간이에요`
+                        : "")}
                 </p>
               </div>
             </section>
