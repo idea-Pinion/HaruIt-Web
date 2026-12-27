@@ -64,7 +64,7 @@ export default function Header({ activeNav = "record", onNavigate }) {
           z-index: 50;
           display: flex;
           justify-content: center;
-          padding: 0 48px;
+          padding: 0 32px;
           transition: background-color 0.2s ease, border-color 0.2s ease;
         }
 
@@ -73,9 +73,10 @@ export default function Header({ activeNav = "record", onNavigate }) {
           border-bottom-color: #1e293b;
         }
 
+        /* 본문(.page-container: 최대 1480px, 좌우 32px)과 같은 폭 → 로고는 제목, MY는 본문 오른쪽 끝과 맞춰진다 */
         .gnb-inner {
           width: 100%;
-          max-width: none;
+          max-width: 1416px;
           display: flex;
           align-items: center;
           justify-content: space-between;
