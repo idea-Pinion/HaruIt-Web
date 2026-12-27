@@ -52,8 +52,10 @@ export default function ConditionPage({ onNavigate }) {
   const fatigueKey = `haruit_fatigue_${todayStr}`;
   const [fatigueScore, setFatigueScore] = useState(() => {
     try {
-      const saved = Number(localStorage.getItem(fatigueKey));
-      return Number.isFinite(saved) && saved > 0 ? saved : 40;
+      const raw = localStorage.getItem(fatigueKey);
+      const saved = raw === null ? NaN : Number(raw);
+      // 0(가장 피곤)도 유효한 값이라 '저장된 값이 있는지'로 판단한다
+      return Number.isFinite(saved) ? saved : 40;
     } catch {
       return 40;
     }
