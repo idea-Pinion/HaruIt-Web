@@ -491,11 +491,12 @@ export default function MainPage({ onNavigate }) {
           border-left: none;
         }
 
+        /* 다른 페이지(.page-container: 최대 1320px, 좌우 32px)와 폭·시작 위치를 맞춘다 */
         .page-container {
           width: 100%;
-          max-width: none;
-          margin: 0;
-          padding: 34px 128px 44px;
+          max-width: 1320px;
+          margin: 0 auto;
+          padding: 28px 32px 44px;
           border-left: none;
         }
 
@@ -516,16 +517,16 @@ export default function MainPage({ onNavigate }) {
         }
 
         .page-title {
-          font-size: 23px;
+          font-size: 24px;
           font-weight: 800;
           color: #0f172a;
-          letter-spacing: -0.45px;
+          letter-spacing: -0.5px;
           line-height: 1.3;
           margin: 0;
         }
 
         .page-subtitle {
-          font-size: 13px;
+          font-size: 14px;
           color: #64748b;
           margin-top: 6px;
           line-height: 1.4;
@@ -1151,11 +1152,6 @@ export default function MainPage({ onNavigate }) {
           border-color: #1e293b;
         }
 
-        @media (max-width: 1440px) {
-          .page-container {
-            padding: 28px 56px 38px;
-          }
-        }
 
         @media (max-width: 1180px) {
           .content-grid {
@@ -1166,8 +1162,34 @@ export default function MainPage({ onNavigate }) {
             grid-template-rows: repeat(var(--rows, 5), 82px);
           }
           .page-container {
-            padding: 22px 20px 32px;
+            padding: 20px 16px 32px;
           }
+        }
+
+        /* 휴대폰: 달력 칸을 거의 정사각형으로 줄여 한 달이 한눈에 들어오게 한다.
+           칸에는 날짜와 기분 점만 두고, 메모·빈 점·+ 표시는 숨긴다 (칸을 누르면 편집 창이 열림) */
+        @media (max-width: 640px) {
+          .cal-toolbar { padding: 10px 12px; }
+          .week-th { padding: 7px 0; font-size: 11.5px; }
+          .days-table {
+            grid-template-rows: repeat(var(--rows, 5), 50px);
+          }
+          .day-box {
+            padding: 6px 2px;
+            justify-content: flex-start;
+            align-items: center;
+          }
+          .day-head {
+            flex-direction: column;
+            justify-content: flex-start;
+            gap: 5px;
+          }
+          .day-digit { font-size: 13px; }
+          .day-box.selected-box .day-digit { width: 22px; height: 22px; font-size: 12px; }
+          .mood-dot-filled { width: 7px; height: 7px; }
+          .empty-ring,
+          .day-note,
+          .quick-add-btn { display: none; }
         }
 
         /* 데스크톱: 배너·달력·집중 타이머·AI 응원함이 스크롤 없이 한 화면에 들어오게 한다.

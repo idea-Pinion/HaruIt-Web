@@ -272,7 +272,7 @@ export default function ConditionPage({ onNavigate }) {
 
         .page-container { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 52px; flex: 1; display: flex; flex-direction: column; }
         .welcome-strip { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; text-align: left; }
-        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; text-align: left; margin: 0; }
+        .page-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; line-height: 1.35; text-align: left; margin: 0; }
         .page-subtitle { font-size: 14px; color: #64748b; margin-top: 6px; text-align: left; }
         .kpi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
         .kpi-chip {
@@ -394,8 +394,12 @@ export default function ConditionPage({ onNavigate }) {
         }
 
         @media (max-width: 960px) {
-          .condition-grid-2 { grid-template-columns: 1fr; }
+          /* minmax(0, 1fr): 카드 안 긴 내용 때문에 카드가 화면보다 넓어지지 않게 */
+          .condition-grid-2 { grid-template-columns: minmax(0, 1fr); }
           .page-container { padding: 20px 16px 40px; }
+        }
+        @media (max-width: 640px) {
+          .board-card { padding: 22px 18px; }
         }
       `}</style>
 
