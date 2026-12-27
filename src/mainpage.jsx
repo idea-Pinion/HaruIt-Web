@@ -61,6 +61,7 @@ function loadSavedTimer() {
     return {
       totalSeconds: baseSeconds + elapsed,
       isRunning: wasRunning,
+      hasStarted: Boolean(parsed?.hasStarted ?? wasRunning),
     };
   } catch {
     return null;
@@ -122,13 +123,19 @@ export default function MainPage({ onNavigate }) {
   const [isRunning, setIsRunning] = useState(
     initialTimerRef.current ? initialTimerRef.current.isRunning : false,
   );
+  // 이번 접속에서 시작 버튼을 누른 적이 있는지. 누르기 전에는 오늘 누적 학습 시간을 보여 주는 상태다
+  const [hasStarted, setHasStarted] = useState(
+    initialTimerRef.current
+      ? Boolean(initialTimerRef.current.hasStarted ?? initialTimerRef.current.isRunning)
+      : false,
+  );
 
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [cheerModalOpen, setCheerModalOpen] = useState(false);
   const [memoInput, setMemoInput] = useState("");
   const [cheerInput, setCheerInput] = useState("");
   const [aiCheerText, setAiCheerText] = useState(
-    "겨울방학이 코앞이에요. 오늘도 여러분의 작은 노력을 응원해요. 따뜻한 차 한 잔과 충분한 잠도 잊지 마세요.",
+    "오늘도 기록을 남기는 것만으로 충분히 잘하고 있어요. 충분한 잠도 잊지 마세요.",
   );
   const [isAiGenerated, setIsAiGenerated] = useState(true);
   const [cheerMessages, setCheerMessages] = useState([]);
@@ -151,6 +158,7 @@ export default function MainPage({ onNavigate }) {
     setMemoInput("");
     setRecordModalOpen(false);
     setIsRunning(false);
+    setHasStarted(false);
     setTotalSeconds(0);
     initialTimerRef.current = null;
     try {
@@ -176,13 +184,14 @@ export default function MainPage({ onNavigate }) {
         JSON.stringify({
           totalSeconds,
           isRunning,
+          hasStarted,
           savedAt: Date.now(),
         }),
       );
     } catch {
       // ignore storage errors
     }
-  }, [totalSeconds, isRunning]);
+  }, [totalSeconds, isRunning, hasStarted]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -388,6 +397,7 @@ export default function MainPage({ onNavigate }) {
 
   const handleResetTimer = () => {
     setIsRunning(false);
+    setHasStarted(false);
     setTotalSeconds(0);
     initialTimerRef.current = null;
     try {
@@ -1454,7 +1464,13 @@ export default function MainPage({ onNavigate }) {
               <div className="widget-header">
                 <h2 className="widget-title">오늘의 집중 시간</h2>
                 <span className="live-badge">
-                  {isRunning ? "측정 중" : "일시정지"}
+                  {isRunning
+                    ? "측정 중"
+                    : hasStarted
+                      ? "일시정지"
+                      : totalSeconds > 0
+                        ? "오늘 누적"
+                        : "대기 중"}
                 </span>
               </div>
 
@@ -1518,7 +1534,10 @@ export default function MainPage({ onNavigate }) {
                   <button
                     type="button"
                     className="timer-btn"
-                    onClick={() => setIsRunning((prev) => !prev)}
+                    onClick={() => {
+                      setHasStarted(true);
+                      setIsRunning((prev) => !prev);
+                    }}
                   >
                     {isRunning ? "일시정지" : "시작"}
                   </button>
