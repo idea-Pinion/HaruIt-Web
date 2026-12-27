@@ -10,6 +10,7 @@ import {
   deleteConditionRecord,
 } from "./api/condition";
 import { getTimer, startTimer, stopTimer } from "./api/timer";
+import { PlusIcon } from "./icons";
 
 // 메인 집중 타이머로 측정한 시간은 이 과목명으로 학습 기록에 저장된다
 const TIMER_SUBJECT = "집중 타이머";
@@ -667,7 +668,7 @@ export default function MainPage({ onNavigate }) {
 
         .day-box {
           min-width: 0;
-          padding: 9px 11px;
+          padding: 9px 9px;
           border-right: 1px solid #f1f5f9;
           border-bottom: 1px solid #f1f5f9;
           display: flex;
@@ -730,30 +731,41 @@ export default function MainPage({ onNavigate }) {
           border: 1.5px dashed #cbd5e1;
         }
 
+        .day-head-right {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+
         .day-note {
           font-size: 12px;
           color: #475569;
-          line-height: 1.35;
+          line-height: 1.3;
           text-align: center;
           display: -webkit-box;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
           overflow: hidden;
           word-break: keep-all;
+          overflow-wrap: anywhere;
         }
 
+        /* 칸 높이에 맞춰 메모 줄 수를 늘린다 (칸이 크면 긴 메모도 끝까지 보이게) */
+        .day-box { container-type: size; }
+        /* 기준은 칸 안쪽 높이(위아래 여백 제외) = 날짜 줄 21px + 메모 줄 수 × 15.6px */
+        @container (min-height: 68px) { .day-note { -webkit-line-clamp: 3; } }
+        @container (min-height: 84px) { .day-note { -webkit-line-clamp: 4; } }
+        @container (min-height: 100px) { .day-note { -webkit-line-clamp: 5; } }
+        @container (min-height: 116px) { .day-note { -webkit-line-clamp: 6; } }
+
+        /* + 표시는 날짜 줄(기분 점 왼쪽)에 둔다. 아래 구석에 두면 메모 글자를 가렸다 */
         .quick-add-btn {
-          position: absolute;
-          bottom: 7px;
-          right: 7px;
-          width: 19px;
-          height: 19px;
+          width: 18px;
+          height: 18px;
           border-radius: 5px;
           background: #4ecb96;
           color: #ffffff;
-          font-size: 12.5px;
-          font-weight: 700;
-          display: flex;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
         }
@@ -1402,23 +1414,30 @@ export default function MainPage({ onNavigate }) {
                       <>
                         <div className="day-head">
                           <span className="day-digit">{day}</span>
-                          {moodColor ? (
-                            <span
-                              className="mood-dot-filled"
-                              style={{ background: moodColor }}
-                            />
-                          ) : (
-                            <span className="empty-ring" />
-                          )}
+                          <span className="day-head-right">
+                            {isSelected && (
+                              <span className="quick-add-btn">
+                                <PlusIcon size={12} strokeWidth={3} />
+                              </span>
+                            )}
+                            {moodColor ? (
+                              <span
+                                className="mood-dot-filled"
+                                style={{ background: moodColor }}
+                              />
+                            ) : (
+                              <span className="empty-ring" />
+                            )}
+                          </span>
                         </div>
 
                         {entry?.memo ? (
-                          <div className="day-note">{entry.memo}</div>
+                          <div className="day-note" title={entry.memo}>
+                            {entry.memo}
+                          </div>
                         ) : (
                           <div />
                         )}
-
-                        {isSelected && <span className="quick-add-btn">+</span>}
                       </>
                     ) : null}
                   </div>
